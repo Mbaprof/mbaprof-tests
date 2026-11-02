@@ -139,7 +139,7 @@ export function ReviewSection({ attemptId, questionCount }: { attemptId: string;
                         <img
                           src={question.imageUrl}
                           alt="Question illustration"
-                          className="mt-2 max-h-72 rounded-md border border-black/10 object-contain"
+                          className="mt-2 h-auto max-h-[36rem] max-w-full rounded-md border border-black/10 object-contain"
                         />
                       )}
                     </div>

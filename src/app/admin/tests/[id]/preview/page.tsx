@@ -101,7 +101,7 @@ export default async function PreviewTestPage({
                               <img
                                 src={question.imageUrl}
                                 alt="Question illustration"
-                                className="mt-2 max-h-72 rounded-md border border-black/10 object-contain"
+                                className="mt-2 h-auto max-h-[36rem] max-w-full rounded-md border border-black/10 object-contain"
                               />
                             )}
                           </div>

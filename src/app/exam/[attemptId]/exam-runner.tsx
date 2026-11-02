@@ -405,7 +405,7 @@ export function ExamRunner({ data }: { data: ExamData }) {
             <img
               src={currentQuestion.imageUrl}
               alt="Question illustration"
-              className="mt-4 max-h-96 rounded-md border border-black/10 object-contain"
+              className="mt-4 h-auto max-h-[36rem] max-w-full rounded-md border border-black/10 object-contain"
             />
           )}
 
