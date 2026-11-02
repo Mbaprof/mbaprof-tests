@@ -81,6 +81,7 @@ model Test {
   createdBy       User          @relation("TestCreatedBy", fields: [createdById], references: [id])
   sections        Section[]
   attempts        TestAttempt[]
+  batchAccess     BatchTest[]
   createdAt       DateTime      @default(now())
   updatedAt       DateTime      @updatedAt
 
@@ -191,12 +192,16 @@ model Batch {
   // When on, each student gets their own Zoom registration link instead of
   // the shared meeting link (needs Registration enabled on the Zoom meeting).
   personalLinks   Boolean             @default(false)
+  // When on, students in this batch see only the tests listed in `tests`.
+  // When off (the default) they see every published test, as before.
+  restrictTests   Boolean             @default(false)
   createdAt       DateTime            @default(now())
   students        User[]
   registrations   BatchRegistration[]
   lectures        Lecture[]
   overrides       ClassOverride[]
   joins           LectureJoin[]
+  tests           BatchTest[]
 
   @@index([targetExam])
 }
@@ -315,4 +320,16 @@ model Setting {
   key       String   @id
   value     String
   updatedAt DateTime @updatedAt
+}
+
+// Which tests a batch can take (used when Batch.restrictTests is on).
+model BatchTest {
+  batchId   String
+  batch     Batch    @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  testId    String
+  test      Test     @relation(fields: [testId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@id([batchId, testId])
+  @@index([testId])
 }

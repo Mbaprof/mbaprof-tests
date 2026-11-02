@@ -20,6 +20,7 @@ import { zoomApiConfigured } from "@/lib/zoom-api";
 import { meetingIdFromJoinUrl } from "@/lib/zoom-webhook";
 
 import { BatchForm } from "../batch-form";
+import { BatchTestsPanel } from "../batch-tests-panel";
 import {
   DeleteBatchButton,
   OverridesPanel,
@@ -60,7 +61,7 @@ export default async function AdminBatchPage({
   const today = todayIst();
   const lookback = addDays(today, -21);
 
-  const [batch, overrides, lectures, joins, readyLinks] = await Promise.all([
+  const [batch, overrides, lectures, joins, readyLinks, allTests, batchTests] = await Promise.all([
     prisma.batch.findUnique({
       where: { id },
       include: { _count: { select: { students: true } } },
@@ -80,6 +81,11 @@ export default async function AdminBatchPage({
       select: { classDate: true, user: { select: { name: true } } },
     }),
     prisma.batchRegistration.count({ where: { batchId: id } }),
+    prisma.test.findMany({
+      orderBy: [{ published: "desc" }, { targetExam: "asc" }, { title: "asc" }],
+      select: { id: true, title: true, targetExam: true, testType: true, published: true },
+    }),
+    prisma.batchTest.findMany({ where: { batchId: id }, select: { testId: true } }),
   ]);
 
   if (!batch) notFound();
@@ -184,6 +190,18 @@ export default async function AdminBatchPage({
       <div className="mt-6">
         <BatchForm batchId={batch.id} initial={initial} />
       </div>
+
+      <Section
+        title="Tests for this batch"
+        hint="Choose which tests students in this batch can see and take. Useful when different batches paid for different packages."
+      >
+        <BatchTestsPanel
+          batchId={batch.id}
+          restrictTests={batch.restrictTests}
+          selectedIds={batchTests.map((t) => t.testId)}
+          tests={allTests}
+        />
+      </Section>
 
       <Section
         title="Personal Zoom links"

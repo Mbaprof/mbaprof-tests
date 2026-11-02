@@ -1,5 +1,6 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 
@@ -427,6 +428,46 @@ export async function setEnrollBatch(batchId: string): Promise<ActionState> {
     return { ok: true };
   } catch (error) {
     console.error("Failed to save enrollment batch:", error);
+    return { error: "Could not save. Please try again." };
+  }
+}
+
+// ---- Tests for a batch ---------------------------------------------------------------
+
+// Saves which tests a batch can take. With `restrict` off, the batch sees every
+// published test (the list of ticked tests is kept but not used).
+export async function saveBatchTests(
+  batchId: string,
+  restrict: boolean,
+  testIds: string[]
+): Promise<ActionState> {
+  await requireAdminUser();
+  if (restrict && testIds.length === 0) {
+    return { error: "Tick at least one test, or switch back to \"All published tests\"." };
+  }
+  try {
+    const batch = await prisma.batch.findUnique({ where: { id: batchId }, select: { id: true } });
+    if (!batch) return { error: "That batch no longer exists." };
+
+    // Only ids of tests that really exist (a test may have been deleted meanwhile).
+    const wanted = [...new Set(testIds)];
+    const existing = await prisma.test.findMany({
+      where: { id: { in: wanted } },
+      select: { id: true },
+    });
+
+    await prisma.$transaction([
+      prisma.batchTest.deleteMany({ where: { batchId } }),
+      prisma.batchTest.createMany({
+        data: existing.map((t) => ({ batchId, testId: t.id })),
+      }),
+      prisma.batch.update({ where: { id: batchId }, data: { restrictTests: restrict } }),
+    ]);
+    revalidatePath(`/admin/batches/${batchId}`);
+    revalidatePath("/admin/batches");
+    return { ok: true };
+  } catch (error) {
+    console.error("Failed to save batch tests:", error);
     return { error: "Could not save. Please try again." };
   }
 }

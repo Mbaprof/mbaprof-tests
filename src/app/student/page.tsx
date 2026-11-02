@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { auth } from "@/auth";
+import { allowedTestIdsFor } from "@/lib/batch-tests";
 import { formatMarks, markingSummary } from "@/lib/marking";
 import { prisma } from "@/lib/prisma";
 import { isTestType, TEST_TYPES, testTypeShort } from "@/lib/test-types";
@@ -21,7 +22,7 @@ export default async function StudentDashboardPage({
   // One parallel step (each database round trip is slow from the host, so
   // sequential queries add up): the student's own attempts are filtered to
   // their exam's tests in memory below.
-  const [student, tests, attempts] = await Promise.all([
+  const [student, tests, attempts, allowedIds] = await Promise.all([
     prisma.user.findUnique({
       where: { id: studentId },
       select: { targetExam: true },
@@ -31,10 +32,18 @@ export default async function StudentDashboardPage({
       where: { studentId },
       orderBy: { startedAt: "desc" },
     }),
+    allowedTestIdsFor(studentId),
   ]);
   const myExam = student?.targetExam ?? null;
 
-  const myExamTests = myExam ? tests.filter((t) => t.targetExam === myExam) : tests;
+  // A batch the admin limited to certain tests overrides the exam filter: the
+  // student sees exactly the tests picked for the batch.
+  const batchLimited = allowedIds !== null;
+  const myExamTests = allowedIds
+    ? tests.filter((t) => allowedIds.has(t.id))
+    : myExam
+      ? tests.filter((t) => t.targetExam === myExam)
+      : tests;
 
   // Type filter (full-length / sectional / diagnostic ...). Only types this
   // student actually has tests in are offered; it is driven by ?type= so it
@@ -84,7 +93,7 @@ export default async function StudentDashboardPage({
         </h1>
         <p className="mt-2 max-w-xl text-sm leading-relaxed text-brand-grey-cool sm:text-base">
           Pick a test below and take it under a live timer.
-          {myExam && (
+          {myExam && !batchLimited && (
             <>
               {" "}
               Showing tests for <span className="font-semibold text-white">{myExam}</span>, the exam you
@@ -149,7 +158,9 @@ export default async function StudentDashboardPage({
 
       {visibleTests.length === 0 ? (
         <div className="mt-6 rounded-2xl border border-dashed border-brand-navy/20 bg-white p-10 text-center text-brand-ink/60">
-          {myExam
+          {batchLimited
+            ? "No tests have been made available for your batch yet - check back soon."
+            : myExam
             ? `No ${myExam} tests are published yet - check back soon.`
             : "No tests are published yet - check back soon."}
         </div>

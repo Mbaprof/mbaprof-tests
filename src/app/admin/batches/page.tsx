@@ -23,7 +23,7 @@ export default async function AdminBatchesPage() {
   const [batches, overrides, enrollSetting, enrolledBasic, plusWithCode] = await Promise.all([
     prisma.batch.findMany({
       orderBy: [{ active: "desc" }, { createdAt: "asc" }],
-      include: { _count: { select: { students: true, lectures: true } } },
+      include: { _count: { select: { students: true, lectures: true, tests: true } } },
     }),
     prisma.classOverride.findMany({
       where: { classDate: { gte: new Date(`${today}T00:00:00Z`) } },
@@ -121,6 +121,11 @@ export default async function AdminBatchesPage() {
               <p className="mt-3 text-xs text-brand-ink/60">
                 {batch._count.students} student{batch._count.students === 1 ? "" : "s"} ·{" "}
                 {batch._count.lectures} recording{batch._count.lectures === 1 ? "" : "s"}
+              </p>
+              <p className="mt-1 text-xs font-medium text-brand-navy">
+                {batch.restrictTests
+                  ? `${batch._count.tests} test${batch._count.tests === 1 ? "" : "s"} available`
+                  : "All published tests"}
               </p>
             </Link>
           ))}

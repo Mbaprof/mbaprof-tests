@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 
 import { auth } from "@/auth";
+import { allowedTestIdsFor } from "@/lib/batch-tests";
 import { getPublishedTests } from "@/lib/tests-data";
 
 import { TestsBrowser, type TestSummary } from "./tests-browser";
@@ -13,7 +14,12 @@ export const metadata: Metadata = {
 export default async function TestsPage() {
   const session = await auth();
 
-  const tests = await getPublishedTests();
+  const [publishedTests, allowedIds] = await Promise.all([
+    getPublishedTests(),
+    session?.user ? allowedTestIdsFor(session.user.id) : Promise.resolve(null),
+  ]);
+  // Signed-in students in a batch limited to certain tests see only those.
+  const tests = allowedIds ? publishedTests.filter((t) => allowedIds.has(t.id)) : publishedTests;
 
   const testSummaries: TestSummary[] = tests.map((test) => ({
     id: test.id,
