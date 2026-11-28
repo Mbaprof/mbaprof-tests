@@ -223,8 +223,24 @@ model Lecture {
   durationMinutes   Int?
   published         Boolean  @default(true)
   createdAt         DateTime @default(now())
+  sheets            LectureSheet[]
 
   @@unique([batchId, classDate, part])
+}
+
+// A class sheet (PDF) for one class day, kept in the private Supabase Storage
+// bucket "class-sheets". Students open it through /student/lectures/sheets/[id],
+// which checks their batch and hands out a short-lived signed link.
+model LectureSheet {
+  id          String   @id @default(cuid())
+  lectureId   String
+  lecture     Lecture  @relation(fields: [lectureId], references: [id], onDelete: Cascade)
+  title       String
+  storagePath String   @unique
+  sizeBytes   Int
+  createdAt   DateTime @default(now())
+
+  @@index([lectureId])
 }
 
 // A change to one day's class: CANCELLED, or CUSTOM (different time, or an

@@ -70,10 +70,18 @@ export default async function AdminBatchPage({
       where: { batchId: id, classDate: { gte: ymdToDate(lookback) } },
       orderBy: { classDate: "asc" },
     }),
+    // Only up to two weeks ahead: a whole term of planned topics would
+    // otherwise push the recent classes out of this list.
     prisma.lecture.findMany({
-      where: { batchId: id },
+      where: { batchId: id, classDate: { lte: ymdToDate(addDays(today, 14)) } },
       orderBy: [{ classDate: "desc" }, { part: "asc" }],
       take: 60,
+      include: {
+        sheets: {
+          orderBy: { createdAt: "asc" },
+          select: { id: true, title: true, sizeBytes: true },
+        },
+      },
     }),
     prisma.lectureJoin.findMany({
       where: { batchId: id, classDate: { gte: ymdToDate(lookback) } },
@@ -133,7 +141,7 @@ export default async function AdminBatchPage({
 
   // Hide topic-only rows for days that have not happened yet from the recordings list.
   const lectureItems: LectureItem[] = lectures
-    .filter((l) => l.recordingUrl || dateToYmd(l.classDate) <= today)
+    .filter((l) => l.recordingUrl || l.sheets.length > 0 || dateToYmd(l.classDate) <= today)
     .map((l) => ({
     id: l.id,
     date: dateToYmd(l.classDate),
@@ -143,6 +151,7 @@ export default async function AdminBatchPage({
     recordingUrl: l.recordingUrl,
     recordingPasscode: l.recordingPasscode,
     published: l.published,
+    sheets: l.sheets,
   }));
 
   // Attendance for classes that have started in the last three weeks.
@@ -232,8 +241,8 @@ export default async function AdminBatchPage({
       </Section>
 
       <Section
-        title="Recordings"
-        hint="Recordings appear here automatically when Zoom finishes processing a class (once the Zoom connection is set up). You can also paste one by hand, add a topic, hide or delete any of them."
+        title="Recordings and class sheets"
+        hint="Recordings appear here automatically when Zoom finishes processing a class. Add the class sheet PDFs to each class (one or more). You can also paste a recording by hand, add a topic, hide or delete any class."
       >
         <RecordingsPanel batchId={batch.id} lectures={lectureItems} today={today} />
       </Section>

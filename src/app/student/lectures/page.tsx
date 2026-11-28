@@ -25,6 +25,9 @@ export const metadata: Metadata = { title: "Live classes | MBAProf Tests" };
 
 const PAGE_SIZE = 12;
 
+const formatSize = (bytes: number) =>
+  bytes >= 1024 * 1024 ? `${(bytes / (1024 * 1024)).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+
 type SearchParams = {
   batch?: string;
   q?: string;
@@ -75,10 +78,12 @@ export default async function LecturesPage({
   const today = todayIst();
   const q = (sp.q ?? "").trim().slice(0, 80);
   const page = Math.max(1, Math.floor(Number(sp.page)) || 1);
+  // Past classes that have a recording, class sheets, or both.
   const recordingWhere = {
     batchId: batch.id,
     published: true,
-    recordingUrl: { not: null },
+    classDate: { lte: ymdToDate(today) },
+    OR: [{ recordingUrl: { not: null } }, { sheets: { some: {} } }],
     ...(q ? { topic: { contains: q, mode: "insensitive" as const } } : {}),
   };
 
@@ -92,6 +97,12 @@ export default async function LecturesPage({
       orderBy: [{ classDate: "desc" }, { part: "asc" }],
       skip: (page - 1) * PAGE_SIZE,
       take: PAGE_SIZE,
+      include: {
+        sheets: {
+          orderBy: { createdAt: "asc" },
+          select: { id: true, title: true, sizeBytes: true },
+        },
+      },
     }),
     // Planned topics for the coming week (topic-only rows count too).
     prisma.lecture.findMany({
@@ -164,6 +175,18 @@ export default async function LecturesPage({
         <p className="mt-6 rounded-md bg-red-50 px-4 py-3 text-sm text-red-800">
           We couldn&apos;t prepare your personal class link just now. Please press Join again in
           a moment, and tell us if it keeps happening.
+        </p>
+      )}
+
+      {sp.notice === "sheet-missing" && (
+        <p className="mt-6 rounded-md bg-amber-50 px-4 py-3 text-sm text-amber-800">
+          That class sheet isn&apos;t available any more.
+        </p>
+      )}
+
+      {sp.notice === "sheet-error" && (
+        <p className="mt-6 rounded-md bg-red-50 px-4 py-3 text-sm text-red-800">
+          We couldn&apos;t open that class sheet just now. Please try again in a moment.
         </p>
       )}
 
@@ -305,7 +328,7 @@ export default async function LecturesPage({
       <section className="mt-8">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <h2 className="text-base font-semibold text-brand-navy">
-            Recordings of past classes
+            Recordings and class sheets
           </h2>
           <form method="get" className="flex w-full gap-2 sm:w-auto">
             {previewId && <input type="hidden" name="batch" value={previewId} />}
@@ -326,7 +349,9 @@ export default async function LecturesPage({
 
         {recordings.length === 0 ? (
           <div className="mt-3 rounded-xl border border-dashed border-brand-navy/20 bg-white p-8 text-center text-sm text-brand-ink/60">
-            {q ? "No recordings match that search." : "Recordings will appear here after each class."}
+            {q
+              ? "No classes match that search."
+              : "Recordings and class sheets will appear here after each class."}
           </div>
         ) : (
           <ul className="mt-3 divide-y divide-black/5 overflow-hidden rounded-2xl border border-black/5 bg-white shadow-[0_2px_10px_rgba(11,29,46,0.05)]">
@@ -334,27 +359,68 @@ export default async function LecturesPage({
               <li key={r.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-4">
                 <div className="min-w-0">
                   <p className="font-medium text-brand-ink">
-                    {r.topic || "Class recording"}
+                    {r.topic || (r.recordingUrl ? "Class recording" : "Class sheets")}
                     {r.part > 1 ? ` (Part ${r.part})` : ""}
                   </p>
                   <p className="text-xs text-brand-ink/60">
                     {formatLongDay(dateToYmd(r.classDate))}
                   </p>
-                  {r.recordingPasscode && (
+                  {r.recordingUrl && r.recordingPasscode && (
                     <p className="mt-1 flex items-center gap-2 text-xs text-brand-ink/70">
                       Passcode: <strong>{r.recordingPasscode}</strong>
                       <CopyButton text={r.recordingPasscode} />
                     </p>
                   )}
                 </div>
-                <a
-                  href={r.recordingUrl ?? "#"}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex min-h-10 items-center rounded-md bg-brand-navy px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-brand-navy-light"
-                >
-                  Watch recording
-                </a>
+                {r.recordingUrl && (
+                  <a
+                    href={r.recordingUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex min-h-10 items-center rounded-md bg-brand-navy px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-brand-navy-light"
+                  >
+                    Watch recording
+                  </a>
+                )}
+                {r.sheets.length > 0 && (
+                  <ul className="w-full space-y-2 border-t border-black/5 pt-3">
+                    {r.sheets.map((s) => {
+                      const href = `/student/lectures/sheets/${s.id}`;
+                      return (
+                        <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                          <span className="flex min-w-0 items-center gap-2 text-brand-ink">
+                            <span
+                              aria-hidden
+                              className="shrink-0 rounded bg-red-50 px-1.5 py-0.5 text-[10px] font-bold text-red-700"
+                            >
+                              PDF
+                            </span>
+                            <span className="min-w-0 break-words">{s.title}</span>
+                            <span className="shrink-0 text-xs text-brand-ink/50">
+                              {formatSize(s.sizeBytes)}
+                            </span>
+                          </span>
+                          <span className="flex shrink-0 gap-2">
+                            <a
+                              href={href}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex min-h-9 items-center rounded-md border border-brand-navy/20 px-3 py-1.5 text-xs font-semibold text-brand-navy hover:bg-brand-navy hover:text-white"
+                            >
+                              Open
+                            </a>
+                            <a
+                              href={`${href}?download=1`}
+                              className="inline-flex min-h-9 items-center rounded-md border border-brand-navy/20 px-3 py-1.5 text-xs font-semibold text-brand-navy hover:bg-brand-navy hover:text-white"
+                            >
+                              Download
+                            </a>
+                          </span>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
               </li>
             ))}
           </ul>

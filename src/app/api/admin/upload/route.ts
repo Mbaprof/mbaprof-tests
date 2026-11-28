@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 
 import { getAdminSession } from "@/lib/admin";
+import { supabaseUrl } from "@/lib/storage";
 
 const ALLOWED_TYPES: Record<string, string> = {
   "image/png": "png",
@@ -12,17 +13,6 @@ const ALLOWED_TYPES: Record<string, string> = {
 };
 const MAX_SIZE_BYTES = 5 * 1024 * 1024;
 const BUCKET = "uploads";
-
-// Base URL of the Supabase project: SUPABASE_URL if set, otherwise derived
-// from the project ref embedded in the pooled database user name
-// (postgres.<ref>).
-function supabaseUrl() {
-  if (process.env.SUPABASE_URL) return process.env.SUPABASE_URL.replace(/\/$/, "");
-  const match = /postgres(?:ql)?:\/\/postgres\.([a-z0-9]+):/.exec(
-    process.env.DATABASE_URL ?? ""
-  );
-  return match ? `https://${match[1]}.supabase.co` : null;
-}
 
 export async function POST(request: Request) {
   const admin = await getAdminSession();

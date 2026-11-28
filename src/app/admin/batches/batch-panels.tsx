@@ -15,6 +15,7 @@ import {
   saveTopics,
   testPersonalLink,
 } from "./actions";
+import { SheetList, SheetUploader, type SheetItem } from "./sheet-uploader";
 
 const inputClass =
   "mt-1 w-full rounded-md border border-black/10 bg-white px-3 py-2 text-sm focus:border-brand-navy focus:outline-none focus:ring-1 focus:ring-brand-navy";
@@ -192,6 +193,7 @@ export type LectureItem = {
   recordingUrl: string | null;
   recordingPasscode: string | null;
   published: boolean;
+  sheets: SheetItem[];
 };
 
 export function RecordingsPanel({
@@ -211,7 +213,18 @@ export function RecordingsPanel({
   const [recordingPasscode, setRecordingPasscode] = useState("");
   const [published, setPublished] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+
+  // Class sheets belong to a day: offer the upload on the first row of each day.
+  const firstRowOfDay = new Set<string>();
+  const seenDays = new Set<string>();
+  for (const l of lectures) {
+    if (!seenDays.has(l.date)) {
+      seenDays.add(l.date);
+      firstRowOfDay.add(l.id);
+    }
+  }
 
   function edit(item: LectureItem) {
     setClassDate(item.date);
@@ -250,6 +263,7 @@ export function RecordingsPanel({
   function remove(id: string) {
     startTransition(async () => {
       await deleteLecture(id);
+      setConfirmDelete(null);
       router.refresh();
     });
   }
@@ -333,6 +347,14 @@ export function RecordingsPanel({
       </p>
       {error && <p className="text-sm text-red-700">{error}</p>}
 
+      <div className="border-t border-black/5 pt-5">
+        <h3 className="text-sm font-semibold text-brand-navy">Upload class sheets (PDF)</h3>
+        <p className="mt-1 mb-3 text-xs text-brand-ink/60">
+          For a day that is not in the list below yet. You can also add PDFs from any class row.
+        </p>
+        <SheetUploader batchId={batchId} />
+      </div>
+
       {lectures.length === 0 ? (
         <p className="text-sm text-brand-ink/60">No recordings added yet.</p>
       ) : (
@@ -378,15 +400,46 @@ export function RecordingsPanel({
                 >
                   {item.published ? "Hide" : "Show"}
                 </button>
-                <button
-                  type="button"
-                  disabled={isPending}
-                  onClick={() => remove(item.id)}
-                  className="cursor-pointer text-red-700 hover:underline disabled:opacity-50"
-                >
-                  Delete
-                </button>
+                {confirmDelete === item.id ? (
+                  <span className="flex flex-wrap gap-3">
+                    <span className="text-red-700">
+                      Delete this class
+                      {item.sheets.length > 0
+                        ? ` and its ${item.sheets.length} class sheet${item.sheets.length === 1 ? "" : "s"}`
+                        : ""}
+                      ?
+                    </span>
+                    <button
+                      type="button"
+                      disabled={isPending}
+                      onClick={() => remove(item.id)}
+                      className="cursor-pointer font-semibold text-red-700 hover:underline disabled:opacity-50"
+                    >
+                      {isPending ? "Deleting..." : "Yes, delete"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDelete(null)}
+                      className="cursor-pointer text-brand-ink/60 hover:underline"
+                    >
+                      Keep
+                    </button>
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={isPending}
+                    onClick={() => setConfirmDelete(item.id)}
+                    className="cursor-pointer text-red-700 hover:underline disabled:opacity-50"
+                  >
+                    Delete
+                  </button>
+                )}
+                {firstRowOfDay.has(item.id) && (
+                  <SheetUploader batchId={batchId} classDate={item.date} compact />
+                )}
               </div>
+              <SheetList sheets={item.sheets} />
             </li>
           ))}
         </ul>

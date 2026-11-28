@@ -1,5 +1,7 @@
 "use server";
 
+import { randomUUID } from "node:crypto";
+
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -17,6 +19,13 @@ import {
   ymdToDate,
 } from "@/lib/lectures";
 import { prisma } from "@/lib/prisma";
+import {
+  createSheetUploadUrl,
+  removeSheets,
+  SHEET_MAX_BYTES,
+  sheetSize,
+  storageConfigured,
+} from "@/lib/storage";
 import { cancelRegistrants, registerParticipant, zoomApiConfigured } from "@/lib/zoom-api";
 import { meetingIdFromJoinUrl } from "@/lib/zoom-webhook";
 
@@ -86,7 +95,12 @@ export async function updateBatch(
 // attendance; its students are simply left without a batch.
 export async function deleteBatch(batchId: string) {
   await requireAdminUser();
+  const sheets = await prisma.lectureSheet.findMany({
+    where: { lecture: { batchId } },
+    select: { storagePath: true },
+  });
   await prisma.batch.delete({ where: { id: batchId } });
+  await removeSheets(sheets.map((s) => s.storagePath));
   redirect("/admin/batches");
 }
 
@@ -195,7 +209,109 @@ export async function saveLecture(
 
 export async function deleteLecture(lectureId: string) {
   await requireAdminUser();
+  const sheets = await prisma.lectureSheet.findMany({
+    where: { lectureId },
+    select: { storagePath: true },
+  });
   await prisma.lecture.delete({ where: { id: lectureId } });
+  await removeSheets(sheets.map((s) => s.storagePath));
+}
+
+// ---- Class sheets (PDFs) for a class day ----------------------------------------------
+// The browser uploads each PDF straight to storage with a one-time URL from
+// startSheetUploads, then finishSheetUploads checks the file arrived and records it.
+
+const MAX_SHEETS_PER_UPLOAD = 10;
+
+const sheetTitle = (fileName: string) =>
+  fileName.replace(/\.pdf$/i, "").replace(/[_]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 150) ||
+  "Class sheet";
+
+export type SheetUploadTicket = { name: string; path: string; uploadUrl: string };
+
+export async function startSheetUploads(
+  batchId: string,
+  classDate: string,
+  files: { name: string; size: number; type: string }[]
+): Promise<{ error?: string; tickets?: SheetUploadTicket[] }> {
+  await requireAdminUser();
+  if (!isValidYmd(classDate)) return { error: "Pick a valid class date." };
+  if (!Array.isArray(files) || files.length === 0) return { error: "Choose at least one PDF." };
+  if (files.length > MAX_SHEETS_PER_UPLOAD) {
+    return { error: `You can upload up to ${MAX_SHEETS_PER_UPLOAD} PDFs at a time.` };
+  }
+  for (const f of files) {
+    const isPdf = f.type === "application/pdf" || /\.pdf$/i.test(f.name);
+    if (!isPdf) return { error: `"${f.name}" is not a PDF.` };
+    if (f.size > SHEET_MAX_BYTES) return { error: `"${f.name}" is larger than 25 MB.` };
+    if (f.size === 0) return { error: `"${f.name}" is empty.` };
+  }
+  if (!storageConfigured()) return { error: "File storage is not configured on the server yet." };
+  const batch = await prisma.batch.findUnique({ where: { id: batchId }, select: { id: true } });
+  if (!batch) return { error: "Batch not found." };
+
+  const tickets: SheetUploadTicket[] = [];
+  for (const f of files) {
+    const path = `${batchId}/${classDate}/${randomUUID()}.pdf`;
+    const uploadUrl = await createSheetUploadUrl(path);
+    if (!uploadUrl) return { error: "Could not prepare the upload. Please try again." };
+    tickets.push({ name: f.name, path, uploadUrl });
+  }
+  return { tickets };
+}
+
+export async function finishSheetUploads(
+  batchId: string,
+  classDate: string,
+  uploaded: { name: string; path: string }[]
+): Promise<ActionState> {
+  await requireAdminUser();
+  if (!isValidYmd(classDate)) return { error: "Pick a valid class date." };
+  const prefix = `${batchId}/${classDate}/`;
+  const date = ymdToDate(classDate);
+  try {
+    // Sheets belong to the day's first lecture row; a day with no recording or
+    // topic yet gets an empty one (Zoom fills it in when the recording arrives).
+    let lecture = await prisma.lecture.findFirst({
+      where: { batchId, classDate: date },
+      orderBy: { part: "asc" },
+      select: { id: true },
+    });
+    for (const item of uploaded) {
+      if (!item.path.startsWith(prefix) || !/^[\w-]+\.pdf$/.test(item.path.slice(prefix.length))) {
+        return { error: "Upload details did not match this class." };
+      }
+      const size = await sheetSize(item.path);
+      if (size === null) return { error: `"${item.name}" did not finish uploading. Please try again.` };
+      if (!lecture) {
+        lecture = await prisma.lecture.create({
+          data: { batchId, classDate: date, part: 1 },
+          select: { id: true },
+        });
+      }
+      await prisma.lectureSheet.upsert({
+        where: { storagePath: item.path },
+        create: { lectureId: lecture.id, title: sheetTitle(item.name), storagePath: item.path, sizeBytes: size },
+        update: {},
+      });
+    }
+  } catch (error) {
+    console.error("Failed to record class sheets:", error);
+    return { error: "Could not save the class sheets. Please try again." };
+  }
+  return { ok: true };
+}
+
+export async function deleteSheet(sheetId: string): Promise<ActionState> {
+  await requireAdminUser();
+  const sheet = await prisma.lectureSheet.findUnique({
+    where: { id: sheetId },
+    select: { storagePath: true },
+  });
+  if (!sheet) return { ok: true };
+  await prisma.lectureSheet.delete({ where: { id: sheetId } });
+  await removeSheets([sheet.storagePath]);
+  return { ok: true };
 }
 
 // ---- Planned topics for upcoming classes --------------------------------------
@@ -226,7 +342,7 @@ export async function saveTopics(
       const target = await prisma.lecture.findFirst({
         where: { batchId, classDate: date },
         orderBy: { part: "asc" },
-        select: { id: true, recordingUrl: true, zoomUuid: true },
+        select: { id: true, recordingUrl: true, zoomUuid: true, _count: { select: { sheets: true } } },
       });
       if (topic) {
         if (target) {
@@ -235,7 +351,7 @@ export async function saveTopics(
           await prisma.lecture.create({ data: { batchId, classDate: date, part: 1, topic } });
         }
       } else if (target) {
-        if (target.recordingUrl || target.zoomUuid) {
+        if (target.recordingUrl || target.zoomUuid || target._count.sheets > 0) {
           await prisma.lecture.update({ where: { id: target.id }, data: { topic: null } });
         } else {
           // A topic-only placeholder with nothing else on it: remove it.
