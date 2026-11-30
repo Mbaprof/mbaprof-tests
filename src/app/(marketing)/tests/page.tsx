@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 import { auth } from "@/auth";
-import { allowedTestIdsFor } from "@/lib/batch-tests";
+import { isLockedTest, testAccessFor } from "@/lib/batch-tests";
 import { getPublishedTests } from "@/lib/tests-data";
 
 import { TestsBrowser, type TestSummary } from "./tests-browser";
@@ -14,10 +14,11 @@ export const metadata: Metadata = {
 export default async function TestsPage() {
   const session = await auth();
 
-  const [publishedTests, allowedIds] = await Promise.all([
+  const [publishedTests, access] = await Promise.all([
     getPublishedTests(),
-    session?.user ? allowedTestIdsFor(session.user.id) : Promise.resolve(null),
+    session?.user ? testAccessFor(session.user.id) : Promise.resolve(null),
   ]);
+  const allowedIds = access?.allowedIds ?? null;
   // Signed-in students in a batch limited to certain tests see only those.
   const tests = allowedIds ? publishedTests.filter((t) => allowedIds.has(t.id)) : publishedTests;
 
@@ -31,6 +32,7 @@ export default async function TestsPage() {
     questionCount: test.sections.reduce((sum, s) => sum + s._count.questions, 0),
     sectionCount: test.sections.length,
     isFreePreview: test.isFreePreview,
+    locked: access ? isLockedTest(access, test.testType) : false,
   }));
 
   return (
@@ -57,7 +59,11 @@ export default async function TestsPage() {
       </section>
 
       <div className="mx-auto max-w-5xl px-4 py-10 sm:px-6 sm:py-12">
-        <TestsBrowser tests={testSummaries} isAuthenticated={!!session?.user} />
+        <TestsBrowser
+          tests={testSummaries}
+          isAuthenticated={!!session?.user}
+          joinUrl={access?.joinUrl ?? null}
+        />
       </div>
     </div>
   );

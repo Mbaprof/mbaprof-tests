@@ -11,16 +11,18 @@ import {
   todayIst,
   joinState,
 } from "@/lib/lectures";
+import { JOIN_PAGE_SETTING } from "@/lib/batch-tests";
 import { ENROLL_BATCH_SETTING, ENROLL_CODE } from "@/lib/enroll";
 import { prisma } from "@/lib/prisma";
 
 import { EnrollBatchSelect } from "./enroll-batch-select";
+import { JoinPageForm } from "./join-page-form";
 
 export const metadata: Metadata = { title: "Batches | MBAProf Tests" };
 
 export default async function AdminBatchesPage() {
   const today = todayIst();
-  const [batches, overrides, enrollSetting, enrolledBasic, plusWithCode] = await Promise.all([
+  const [batches, overrides, enrollSetting, enrolledBasic, plusWithCode, joinPage] = await Promise.all([
     prisma.batch.findMany({
       orderBy: [{ active: "desc" }, { createdAt: "asc" }],
       include: { _count: { select: { students: true, lectures: true, tests: true } } },
@@ -31,6 +33,7 @@ export default async function AdminBatchesPage() {
     prisma.setting.findUnique({ where: { key: ENROLL_BATCH_SETTING } }),
     prisma.lead.count({ where: { code: ENROLL_CODE, plan: "BASIC", stage: "ENROLLED" } }),
     prisma.lead.count({ where: { code: ENROLL_CODE, plan: "PLUS" } }),
+    prisma.setting.findUnique({ where: { key: JOIN_PAGE_SETTING } }),
   ]);
   const activeBatches = batches.filter((b) => b.active).map((b) => ({ id: b.id, name: b.name }));
   const enrollBatchId = activeBatches.some((b) => b.id === enrollSetting?.value) ? enrollSetting!.value : "";
@@ -74,6 +77,18 @@ export default async function AdminBatchesPage() {
           So far: {enrolledBasic} CET Basic enrolled · {plusWithCode} CET Plus lead{plusWithCode === 1 ? "" : "s"} with
           the code (see Leads)
         </p>
+      </div>
+
+      <div className="mt-4 rounded-2xl border border-black/5 bg-white shadow-[0_2px_10px_rgba(11,29,46,0.05)] p-5">
+        <label htmlFor="join-page-url" className="font-semibold text-brand-navy">
+          &quot;Join a batch&quot; page
+        </label>
+        <p className="mb-3 mt-1 text-sm text-brand-ink/60">
+          Students who are not in any batch can see the full-length mocks but not start them. Their
+          &quot;Join a batch&quot; button opens this page. Leave it empty to show &quot;Contact MBAProf to
+          join a batch&quot; instead.
+        </p>
+        <JoinPageForm current={joinPage?.value ?? ""} />
       </div>
 
       {rows.length === 0 ? (

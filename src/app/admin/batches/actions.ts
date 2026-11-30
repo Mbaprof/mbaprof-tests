@@ -7,6 +7,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 
 import { getAdminSession } from "@/lib/admin";
+import { JOIN_PAGE_SETTING } from "@/lib/batch-tests";
 import { ENROLL_BATCH_SETTING } from "@/lib/enroll";
 import {
   batchSchema,
@@ -523,6 +524,32 @@ export async function testPersonalLink(
 }
 
 // ---- Enrollment ---------------------------------------------------------------------
+
+// The page "Join a batch" opens for students with no batch (who can see but
+// not start full mocks). An empty value clears it.
+export async function setJoinPageUrl(url: string): Promise<ActionState> {
+  await requireAdminUser();
+  const value = (url ?? "").trim();
+  try {
+    if (!value) {
+      await prisma.setting.deleteMany({ where: { key: JOIN_PAGE_SETTING } });
+      return { ok: true };
+    }
+    const parsed = z.string().url().max(500).safeParse(value);
+    if (!parsed.success || !/^https:\/\//i.test(value)) {
+      return { error: "Paste the full page address, starting with https://" };
+    }
+    await prisma.setting.upsert({
+      where: { key: JOIN_PAGE_SETTING },
+      create: { key: JOIN_PAGE_SETTING, value },
+      update: { value },
+    });
+    return { ok: true };
+  } catch (error) {
+    console.error("Failed to save join page link:", error);
+    return { error: "Could not save. Please try again." };
+  }
+}
 
 // Which batch students who enroll in CET Basic from the enroll page are placed
 // in. An empty id clears it (they are then created without a batch).

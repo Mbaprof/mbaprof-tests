@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { startAttempt } from "@/app/student/actions";
+import { JoinBatchLink } from "@/app/student/join-batch-link";
 import { StartTestButton } from "@/app/student/start-test-button";
 import { TEST_TYPES, testTypeLabel } from "@/lib/test-types";
 import { MBA_ENTRANCE_EXAMS } from "@/lib/validation";
@@ -18,14 +19,18 @@ export type TestSummary = {
   questionCount: number;
   sectionCount: number;
   isFreePreview: boolean;
+  // Signed in with no batch: a full mock is visible but cannot be started.
+  locked: boolean;
 };
 
 export function TestsBrowser({
   tests,
   isAuthenticated,
+  joinUrl,
 }: {
   tests: TestSummary[];
   isAuthenticated: boolean;
+  joinUrl: string | null;
 }) {
   const [selectedExam, setSelectedExam] = useState<string>("All");
   const [selectedType, setSelectedType] = useState<string>("All");
@@ -135,6 +140,11 @@ export function TestsBrowser({
                 >
                   Get started free
                 </Link>
+              ) : test.locked ? (
+                <div className="flex shrink-0 flex-col items-start gap-1.5 sm:items-end">
+                  <span className="text-xs font-semibold text-brand-ink/60">Locked: for batch students</span>
+                  <JoinBatchLink url={joinUrl} />
+                </div>
               ) : (
                 <form action={startAttempt.bind(null, test.id)} className="shrink-0">
                   <StartTestButton label="Start test" />

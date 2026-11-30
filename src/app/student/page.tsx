@@ -1,28 +1,29 @@
 import Link from "next/link";
 
 import { auth } from "@/auth";
-import { allowedTestIdsFor } from "@/lib/batch-tests";
+import { isLockedTest, testAccessFor } from "@/lib/batch-tests";
 import { formatMarks, markingSummary } from "@/lib/marking";
 import { prisma } from "@/lib/prisma";
 import { isTestType, TEST_TYPES, testTypeShort } from "@/lib/test-types";
 import { getPublishedTests } from "@/lib/tests-data";
 
 import { startAttempt } from "./actions";
+import { JoinBatchLink } from "./join-batch-link";
 import { StartTestButton } from "./start-test-button";
 
 export default async function StudentDashboardPage({
   searchParams,
 }: {
-  searchParams: Promise<{ type?: string }>;
+  searchParams: Promise<{ type?: string; locked?: string }>;
 }) {
-  const { type } = await searchParams;
+  const { type, locked } = await searchParams;
   const session = await auth();
   const studentId = session!.user.id;
 
   // One parallel step (each database round trip is slow from the host, so
   // sequential queries add up): the student's own attempts are filtered to
   // their exam's tests in memory below.
-  const [student, tests, attempts, allowedIds] = await Promise.all([
+  const [student, tests, attempts, access] = await Promise.all([
     prisma.user.findUnique({
       where: { id: studentId },
       select: { targetExam: true },
@@ -32,8 +33,9 @@ export default async function StudentDashboardPage({
       where: { studentId },
       orderBy: { startedAt: "desc" },
     }),
-    allowedTestIdsFor(studentId),
+    testAccessFor(studentId),
   ]);
+  const allowedIds = access.allowedIds;
   const myExam = student?.targetExam ?? null;
 
   // A batch the admin limited to certain tests overrides the exam filter: the
@@ -128,6 +130,23 @@ export default async function StudentDashboardPage({
           </Link>
         </div>
       </section>
+
+      {access.locksMocks && (
+        <div
+          className={`mt-6 flex flex-col items-start gap-3 rounded-xl border px-4 py-3 text-sm sm:flex-row sm:items-center sm:justify-between ${
+            locked
+              ? "border-amber-200 bg-amber-50 text-amber-900"
+              : "border-brand-navy/10 bg-white text-brand-ink/80"
+          }`}
+        >
+          <p className="min-w-0 sm:flex-1">
+            <strong className="text-brand-navy">Full-length mocks are for batch students.</strong>{" "}
+            You can take the sectional and diagnostic tests now. Join a batch to unlock the full mocks
+            with detailed solutions.
+          </p>
+          <JoinBatchLink url={access.joinUrl} />
+        </div>
+      )}
 
       <div className="mt-8 flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-xl font-extrabold text-brand-navy">Available tests</h2>
@@ -258,9 +277,24 @@ export default async function StudentDashboardPage({
                   </div>
                 )}
 
-                <form action={startAttempt.bind(null, test.id)} className="mt-auto pt-5">
-                  <StartTestButton label={inProgress ? "Resume test" : "Start test"} />
-                </form>
+                {isLockedTest(access, test.testType) && !inProgress ? (
+                  <div className="mt-auto pt-5">
+                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-brand-cream/60 px-3 py-2.5">
+                      <p className="flex items-center gap-2 text-sm font-semibold text-brand-navy">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <rect x="4" y="11" width="16" height="10" rx="2" />
+                          <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+                        </svg>
+                        Locked: for batch students
+                      </p>
+                      <JoinBatchLink url={access.joinUrl} />
+                    </div>
+                  </div>
+                ) : (
+                  <form action={startAttempt.bind(null, test.id)} className="mt-auto pt-5">
+                    <StartTestButton label={inProgress ? "Resume test" : "Start test"} />
+                  </form>
+                )}
               </article>
             );
           })}
