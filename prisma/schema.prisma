@@ -39,6 +39,7 @@ model User {
   batchId             String?
   batch               Batch?               @relation(fields: [batchId], references: [id], onDelete: SetNull)
   lectureJoins        LectureJoin[]
+  attendanceMarks     AttendanceMark[]
   zoomRegistrations   BatchRegistration[]
 
   @@index([batchId])
@@ -201,6 +202,7 @@ model Batch {
   lectures        Lecture[]
   overrides       ClassOverride[]
   joins           LectureJoin[]
+  attendanceMarks AttendanceMark[]
   tests           BatchTest[]
 
   @@index([targetExam])
@@ -210,19 +212,19 @@ model Batch {
 // when Zoom reports a finished cloud recording (zoomUuid set). If a class is
 // stopped and restarted the same day, Zoom makes two recordings: part 1, part 2.
 model Lecture {
-  id                String   @id @default(cuid())
+  id                String         @id @default(cuid())
   batchId           String
-  batch             Batch    @relation(fields: [batchId], references: [id], onDelete: Cascade)
-  classDate         DateTime @db.Date
-  part              Int      @default(1)
+  batch             Batch          @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  classDate         DateTime       @db.Date
+  part              Int            @default(1)
   topic             String?
   recordingUrl      String?
   recordingPasscode String?
   // Zoom's id for this one recording session; makes webhook retries harmless.
-  zoomUuid          String?  @unique
+  zoomUuid          String?        @unique
   durationMinutes   Int?
-  published         Boolean  @default(true)
-  createdAt         DateTime @default(now())
+  published         Boolean        @default(true)
+  createdAt         DateTime       @default(now())
   sheets            LectureSheet[]
 
   @@unique([batchId, classDate, part])
@@ -267,6 +269,26 @@ model LectureJoin {
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   classDate DateTime @db.Date
   joinedAt  DateTime @default(now())
+
+  @@unique([userId, batchId, classDate])
+  @@index([batchId, classDate])
+}
+
+// Attendance an admin set for one student on one class day, by hand or from an
+// uploaded sheet. It overrides the automatic record (LectureJoin); a day with no
+// mark falls back to whether the student pressed Join on the site.
+model AttendanceMark {
+  id         String   @id @default(cuid())
+  batchId    String
+  batch      Batch    @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  classDate  DateTime @db.Date
+  present    Boolean
+  // "MANUAL" or "SHEET"
+  source     String
+  markedById String?
+  updatedAt  DateTime @updatedAt
 
   @@unique([userId, batchId, classDate])
   @@index([batchId, classDate])

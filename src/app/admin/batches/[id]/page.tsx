@@ -61,7 +61,7 @@ export default async function AdminBatchPage({
   const today = todayIst();
   const lookback = addDays(today, -21);
 
-  const [batch, overrides, lectures, joins, readyLinks, allTests, batchTests] = await Promise.all([
+  const [batch, overrides, lectures, joins, readyLinks, allTests, batchTests, marks, members] = await Promise.all([
     prisma.batch.findUnique({
       where: { id },
       include: { _count: { select: { students: true } } },
@@ -86,7 +86,7 @@ export default async function AdminBatchPage({
     prisma.lectureJoin.findMany({
       where: { batchId: id, classDate: { gte: ymdToDate(lookback) } },
       orderBy: { joinedAt: "asc" },
-      select: { classDate: true, user: { select: { name: true } } },
+      select: { classDate: true, userId: true },
     }),
     prisma.batchRegistration.count({ where: { batchId: id } }),
     prisma.test.findMany({
@@ -94,6 +94,11 @@ export default async function AdminBatchPage({
       select: { id: true, title: true, targetExam: true, testType: true, published: true },
     }),
     prisma.batchTest.findMany({ where: { batchId: id }, select: { testId: true } }),
+    prisma.attendanceMark.findMany({
+      where: { batchId: id, classDate: { gte: ymdToDate(lookback) } },
+      select: { userId: true, classDate: true, present: true },
+    }),
+    prisma.user.findMany({ where: { batchId: id, role: "STUDENT" }, select: { id: true, name: true } }),
   ]);
 
   if (!batch) notFound();
@@ -155,16 +160,34 @@ export default async function AdminBatchPage({
   }));
 
   // Attendance for classes that have started in the last three weeks.
-  const createdOn = todayIst(batch.createdAt);
-  const attendanceFrom = createdOn > lookback ? createdOn : lookback;
+  // Same rule as the register: the course starts at the first class with any
+  // record (topic, recording, join or mark), else the day the batch was made.
+  const firstRecord = [
+    ...lectures.map((l) => l.classDate),
+    ...joins.map((j) => j.classDate),
+    ...marks.map((m) => m.classDate),
+  ]
+    .map(dateToYmd)
+    .sort()[0];
+  const courseStart = firstRecord ?? todayIst(batch.createdAt);
+  const attendanceFrom = courseStart > lookback ? courseStart : lookback;
   const pastSessions = sessionsBetween(batch, overrides, attendanceFrom, today)
     .filter((s) => s.status !== "cancelled" && joinState(s) !== "upcoming")
     .reverse()
     .slice(0, 10);
+  // Present = the admin's mark if any, else pressed Join on the site.
   const joinsByDate = new Map<string, string[]>();
-  for (const j of joins) {
-    const d = dateToYmd(j.classDate);
-    joinsByDate.set(d, [...(joinsByDate.get(d) ?? []), j.user.name]);
+  for (const s of pastSessions) {
+    const joinedIds = new Set(
+      joins.filter((j) => dateToYmd(j.classDate) === s.date).map((j) => j.userId)
+    );
+    const markFor = new Map(
+      marks.filter((m) => dateToYmd(m.classDate) === s.date).map((m) => [m.userId, m.present])
+    );
+    joinsByDate.set(
+      s.date,
+      members.filter((m) => markFor.get(m.id) ?? joinedIds.has(m.id)).map((m) => m.name)
+    );
   }
 
   return (
@@ -186,6 +209,12 @@ export default async function AdminBatchPage({
             className="text-brand-navy hover:underline"
           >
             View students
+          </Link>
+          <Link
+            href={`/admin/batches/${batch.id}/attendance`}
+            className="text-brand-navy hover:underline"
+          >
+            Attendance
           </Link>
           <Link
             href={`/student/lectures?batch=${batch.id}`}
@@ -249,8 +278,14 @@ export default async function AdminBatchPage({
 
       <Section
         title="Attendance"
-        hint="Who pressed Join in the last few classes (counted once per student per day)."
+        hint="Last few classes: present = marked present by you, or pressed Join on the site."
       >
+        <Link
+          href={`/admin/batches/${batch.id}/attendance`}
+          className="mb-4 inline-flex min-h-10 items-center rounded-md bg-brand-navy px-4 py-2 text-sm font-semibold text-white hover:bg-brand-navy-light"
+        >
+          Open attendance register (mark or upload)
+        </Link>
         {pastSessions.length === 0 ? (
           <p className="text-sm text-brand-ink/60">No classes held yet.</p>
         ) : (
@@ -263,7 +298,7 @@ export default async function AdminBatchPage({
                     <summary className="flex cursor-pointer list-none items-center justify-between gap-3">
                       <span className="font-medium text-brand-ink">{formatDay(s.date)}</span>
                       <span className="text-brand-ink/70">
-                        {names.length} of {batch._count.students} joined
+                        {names.length} of {batch._count.students} present
                       </span>
                     </summary>
                     {names.length > 0 ? (
@@ -271,7 +306,7 @@ export default async function AdminBatchPage({
                         {names.join(", ")}
                       </p>
                     ) : (
-                      <p className="mt-2 text-xs text-brand-ink/50">Nobody joined.</p>
+                      <p className="mt-2 text-xs text-brand-ink/50">Nobody present.</p>
                     )}
                   </details>
                 </li>
