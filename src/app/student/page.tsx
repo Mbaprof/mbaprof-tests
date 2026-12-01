@@ -120,9 +120,17 @@ export default async function StudentDashboardPage({
     type && isTestType(type) && typeOptions.some((t) => t.value === type)
       ? type
       : null;
-  const visibleTests = activeType
-    ? myExamTests.filter((t) => t.testType === activeType)
-    : myExamTests;
+  // Tests the student can start or resume come first, locked ones after
+  // (the usual order is kept within each group).
+  const canOpen = (t: (typeof myExamTests)[number]) =>
+    !isLockedTest(access, t.testType) ||
+    attempts.some((a) => a.testId === t.id && !a.submittedAt);
+  const visibleTests = (
+    activeType ? myExamTests.filter((t) => t.testType === activeType) : myExamTests
+  )
+    .map((t, i) => ({ t, i }))
+    .sort((a, b) => Number(canOpen(b.t)) - Number(canOpen(a.t)) || a.i - b.i)
+    .map(({ t }) => t);
   const chipClass = (active: boolean) =>
     `rounded-full px-4 py-2 text-sm font-semibold transition-colors ${
       active

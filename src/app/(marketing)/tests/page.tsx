@@ -22,6 +22,8 @@ export default async function TestsPage() {
   // Signed-in students in a batch limited to certain tests see only those.
   const tests = allowedIds ? publishedTests.filter((t) => allowedIds.has(t.id)) : publishedTests;
 
+  // Tests the student can start come first, locked ones after (Array.sort is
+  // stable, so the usual order is kept within each group).
   const testSummaries: TestSummary[] = tests.map((test) => ({
     id: test.id,
     title: test.title,
@@ -33,7 +35,7 @@ export default async function TestsPage() {
     sectionCount: test.sections.length,
     isFreePreview: test.isFreePreview,
     lock: access ? lockReason(access, test.testType) : null,
-  }));
+  })).sort((a, b) => Number(a.lock !== null) - Number(b.lock !== null));
 
   return (
     <div>
