@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 import { auth } from "@/auth";
-import { isLockedTest, testAccessFor } from "@/lib/batch-tests";
+import { lockReason, testAccessFor } from "@/lib/batch-tests";
 import { getPublishedTests } from "@/lib/tests-data";
 
 import { TestsBrowser, type TestSummary } from "./tests-browser";
@@ -32,7 +32,7 @@ export default async function TestsPage() {
     questionCount: test.sections.reduce((sum, s) => sum + s._count.questions, 0),
     sectionCount: test.sections.length,
     isFreePreview: test.isFreePreview,
-    locked: access ? isLockedTest(access, test.testType) : false,
+    lock: access ? lockReason(access, test.testType) : null,
   }));
 
   return (
@@ -63,6 +63,7 @@ export default async function TestsPage() {
           tests={testSummaries}
           isAuthenticated={!!session?.user}
           joinUrl={access?.joinUrl ?? null}
+          noBatch={access?.locksMocks ?? false}
         />
       </div>
     </div>

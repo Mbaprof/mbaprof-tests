@@ -7,7 +7,8 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 
 import { getAdminSession } from "@/lib/admin";
-import { JOIN_PAGE_SETTING } from "@/lib/batch-tests";
+import { JOIN_PAGE_SETTING, UNLOCKED_TYPES_SETTING } from "@/lib/batch-tests";
+import { TEST_TYPE_VALUES } from "@/lib/test-types";
 import { ENROLL_BATCH_SETTING } from "@/lib/enroll";
 import {
   batchSchema,
@@ -524,6 +525,29 @@ export async function testPersonalLink(
 }
 
 // ---- Enrollment ---------------------------------------------------------------------
+
+// Which kinds of test students may start. All kinds ticked removes the
+// setting (= everything open); none ticked locks every test.
+export async function setUnlockedTypes(types: string[]): Promise<ActionState> {
+  await requireAdminUser();
+  const valid = TEST_TYPE_VALUES.filter((t) => Array.isArray(types) && types.includes(t));
+  try {
+    if (valid.length === TEST_TYPE_VALUES.length) {
+      await prisma.setting.deleteMany({ where: { key: UNLOCKED_TYPES_SETTING } });
+    } else {
+      const value = valid.join(",");
+      await prisma.setting.upsert({
+        where: { key: UNLOCKED_TYPES_SETTING },
+        create: { key: UNLOCKED_TYPES_SETTING, value },
+        update: { value },
+      });
+    }
+    return { ok: true };
+  } catch (error) {
+    console.error("Failed to save unlocked test types:", error);
+    return { error: "Could not save. Please try again." };
+  }
+}
 
 // The page "Join a batch" opens for students with no batch (who can see but
 // not start full mocks). An empty value clears it.

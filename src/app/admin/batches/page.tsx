@@ -11,18 +11,20 @@ import {
   todayIst,
   joinState,
 } from "@/lib/lectures";
-import { JOIN_PAGE_SETTING } from "@/lib/batch-tests";
+import { JOIN_PAGE_SETTING, parseUnlockedTypes, UNLOCKED_TYPES_SETTING } from "@/lib/batch-tests";
+import { TEST_TYPES } from "@/lib/test-types";
 import { ENROLL_BATCH_SETTING, ENROLL_CODE } from "@/lib/enroll";
 import { prisma } from "@/lib/prisma";
 
 import { EnrollBatchSelect } from "./enroll-batch-select";
 import { JoinPageForm } from "./join-page-form";
+import { UnlockedTypesForm } from "./unlocked-types-form";
 
 export const metadata: Metadata = { title: "Batches | MBAProf Tests" };
 
 export default async function AdminBatchesPage() {
   const today = todayIst();
-  const [batches, overrides, enrollSetting, enrolledBasic, plusWithCode, joinPage] = await Promise.all([
+  const [batches, overrides, enrollSetting, enrolledBasic, plusWithCode, joinPage, unlockedSetting] = await Promise.all([
     prisma.batch.findMany({
       orderBy: [{ active: "desc" }, { createdAt: "asc" }],
       include: { _count: { select: { students: true, lectures: true, tests: true } } },
@@ -34,7 +36,10 @@ export default async function AdminBatchesPage() {
     prisma.lead.count({ where: { code: ENROLL_CODE, plan: "BASIC", stage: "ENROLLED" } }),
     prisma.lead.count({ where: { code: ENROLL_CODE, plan: "PLUS" } }),
     prisma.setting.findUnique({ where: { key: JOIN_PAGE_SETTING } }),
+    prisma.setting.findUnique({ where: { key: UNLOCKED_TYPES_SETTING } }),
   ]);
+  const unlocked = parseUnlockedTypes(unlockedSetting?.value);
+  const unlockedNow = TEST_TYPES.map((t) => t.value).filter((v) => !unlocked || unlocked.has(v));
   const activeBatches = batches.filter((b) => b.active).map((b) => ({ id: b.id, name: b.name }));
   const enrollBatchId = activeBatches.some((b) => b.id === enrollSetting?.value) ? enrollSetting!.value : "";
 
@@ -77,6 +82,19 @@ export default async function AdminBatchesPage() {
           So far: {enrolledBasic} CET Basic enrolled · {plusWithCode} CET Plus lead{plusWithCode === 1 ? "" : "s"} with
           the code (see Leads)
         </p>
+      </div>
+
+      <div className="mt-4 rounded-2xl border border-black/5 bg-white shadow-[0_2px_10px_rgba(11,29,46,0.05)] p-5">
+        <p className="font-semibold text-brand-navy">Tests students can start</p>
+        <p className="mb-3 mt-1 text-sm text-brand-ink/60">
+          Applies to every student, in every batch and without a batch. Unticked kinds stay listed
+          with a lock (&quot;opens soon&quot;); a test a student has already started can still be
+          finished. Admins can always open every test.
+        </p>
+        <UnlockedTypesForm
+          types={TEST_TYPES.map((t) => ({ value: t.value, label: t.label }))}
+          current={unlockedNow}
+        />
       </div>
 
       <div className="mt-4 rounded-2xl border border-black/5 bg-white shadow-[0_2px_10px_rgba(11,29,46,0.05)] p-5">

@@ -1,7 +1,7 @@
 import Link from "next/link";
 
 import { auth } from "@/auth";
-import { isLockedTest, testAccessFor } from "@/lib/batch-tests";
+import { isLockedTest, lockReason, testAccessFor } from "@/lib/batch-tests";
 import { formatMarks, markingSummary } from "@/lib/marking";
 import {
   addDays,
@@ -19,6 +19,7 @@ import { getPublishedTests } from "@/lib/tests-data";
 
 import { startAttempt } from "./actions";
 import { JoinBatchLink } from "./join-batch-link";
+import { LockedTest } from "./locked-test";
 import { StartTestButton } from "./start-test-button";
 
 export default async function StudentDashboardPage({
@@ -86,6 +87,7 @@ export default async function StudentDashboardPage({
     : null;
   const nextIsOpen = nextClass ? joinState(nextClass) === "open" : false;
 
+
   // A batch the admin limited to certain tests overrides the exam filter: the
   // student sees exactly the tests picked for the batch.
   const batchLimited = allowedIds !== null;
@@ -94,6 +96,18 @@ export default async function StudentDashboardPage({
     : myExam
       ? tests.filter((t) => t.targetExam === myExam)
       : tests;
+
+  // Locked tests (still listed) and the kinds of test this student can start.
+  const lockedCount = myExamTests.filter((t) => isLockedTest(access, t.testType)).length;
+  const KIND_NAMES: Record<string, string> = {
+    FULL_LENGTH: "full-length mocks",
+    SECTIONAL: "sectional tests",
+    DIAGNOSTIC: "diagnostic tests",
+  };
+  const openKinds = TEST_TYPES.filter(
+    (t) =>
+      myExamTests.some((x) => x.testType === t.value) && !isLockedTest(access, t.value)
+  ).map((t) => KIND_NAMES[t.value] ?? t.label.toLowerCase());
 
   // Type filter (full-length / sectional / diagnostic ...). Only types this
   // student actually has tests in are offered; it is driven by ?type= so it
@@ -244,7 +258,7 @@ export default async function StudentDashboardPage({
         </section>
       </div>
 
-      {access.locksMocks && (
+      {lockedCount > 0 && (
         <div
           className={`mt-6 flex flex-col items-start gap-3 rounded-xl border px-4 py-3 text-sm sm:flex-row sm:items-center sm:justify-between ${
             locked
@@ -253,11 +267,15 @@ export default async function StudentDashboardPage({
           }`}
         >
           <p className="min-w-0 sm:flex-1">
-            <strong className="text-brand-navy">Full-length mocks are for batch students.</strong>{" "}
-            You can take the sectional and diagnostic tests now. Join a batch to unlock the full mocks
-            with detailed solutions.
+            <strong className="text-brand-navy">Some tests are locked for now.</strong>{" "}
+            {openKinds.length > 0
+              ? `You can take the ${openKinds.join(" and ")} now. `
+              : "No tests are open yet. "}
+            {access.locksMocks
+              ? "Join a batch for the full course."
+              : "The rest will open as your course goes on."}
           </p>
-          <JoinBatchLink url={access.joinUrl} />
+          {access.locksMocks && <JoinBatchLink url={access.joinUrl} />}
         </div>
       )}
 
@@ -393,18 +411,13 @@ export default async function StudentDashboardPage({
                   </div>
                 )}
 
-                {isLockedTest(access, test.testType) && !inProgress ? (
+                {lockReason(access, test.testType) && !inProgress ? (
                   <div className="mt-auto pt-5">
-                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-brand-cream/60 px-3 py-2.5">
-                      <p className="flex items-center gap-2 text-sm font-semibold text-brand-navy">
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                          <rect x="4" y="11" width="16" height="10" rx="2" />
-                          <path d="M8 11V7a4 4 0 0 1 8 0v4" />
-                        </svg>
-                        Locked: for batch students
-                      </p>
-                      <JoinBatchLink url={access.joinUrl} />
-                    </div>
+                    <LockedTest
+                      reason={lockReason(access, test.testType)!}
+                      noBatch={access.locksMocks}
+                      joinUrl={access.joinUrl}
+                    />
                   </div>
                 ) : (
                   <form action={startAttempt.bind(null, test.id)} className="mt-auto pt-5">

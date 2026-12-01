@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { startAttempt } from "@/app/student/actions";
-import { JoinBatchLink } from "@/app/student/join-batch-link";
+import type { LockReason } from "@/lib/batch-tests";
+import { LockedTest } from "@/app/student/locked-test";
 import { StartTestButton } from "@/app/student/start-test-button";
 import { TEST_TYPES, testTypeLabel } from "@/lib/test-types";
 import { MBA_ENTRANCE_EXAMS } from "@/lib/validation";
@@ -19,18 +20,20 @@ export type TestSummary = {
   questionCount: number;
   sectionCount: number;
   isFreePreview: boolean;
-  // Signed in with no batch: a full mock is visible but cannot be started.
-  locked: boolean;
+  // Why a signed-in student cannot start this test (null = they can).
+  lock: LockReason | null;
 };
 
 export function TestsBrowser({
   tests,
   isAuthenticated,
   joinUrl,
+  noBatch,
 }: {
   tests: TestSummary[];
   isAuthenticated: boolean;
   joinUrl: string | null;
+  noBatch: boolean;
 }) {
   const [selectedExam, setSelectedExam] = useState<string>("All");
   const [selectedType, setSelectedType] = useState<string>("All");
@@ -140,10 +143,9 @@ export function TestsBrowser({
                 >
                   Get started free
                 </Link>
-              ) : test.locked ? (
-                <div className="flex shrink-0 flex-col items-start gap-1.5 sm:items-end">
-                  <span className="text-xs font-semibold text-brand-ink/60">Locked: for batch students</span>
-                  <JoinBatchLink url={joinUrl} />
+              ) : test.lock ? (
+                <div className="w-full">
+                  <LockedTest reason={test.lock} noBatch={noBatch} joinUrl={joinUrl} />
                 </div>
               ) : (
                 <form action={startAttempt.bind(null, test.id)} className="shrink-0">
