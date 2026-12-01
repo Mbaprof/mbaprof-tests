@@ -11,7 +11,7 @@ import { SheetViewer } from "./sheet-viewer";
 export const metadata: Metadata = { title: "Class sheet | MBAProf Tests" };
 
 // View-only class sheet: pages are drawn inside the site, with no download,
-// save or print, and the reader's name faintly across each page.
+// save or print, and the MBAProf logo faintly across each page.
 export default async function SheetPage({ params }: { params: Promise<{ id: string }> }) {
   const session = await auth();
   if (!session?.user) redirect("/login");
@@ -21,7 +21,7 @@ export default async function SheetPage({ params }: { params: Promise<{ id: stri
   if (!found) redirect("/student/lectures?notice=sheet-missing");
   if (!storageConfigured()) redirect("/student/lectures?notice=sheet-error");
 
-  const { me, sheet } = found;
+  const { sheet } = found;
   const subtitle = [sheet.lecture.topic, formatLongDay(dateToYmd(sheet.lecture.classDate))]
     .filter(Boolean)
     .join(" · ");
@@ -31,7 +31,6 @@ export default async function SheetPage({ params }: { params: Promise<{ id: stri
       sheetId={id}
       title={sheet.title}
       subtitle={subtitle}
-      watermark={[me.name, me.email || me.phone].filter(Boolean).join(" · ")}
     />
   );
 }

@@ -7,7 +7,7 @@ export async function readableSheet(sheetId: string, userId: string) {
   const [me, sheet] = await Promise.all([
     prisma.user.findUnique({
       where: { id: userId },
-      select: { role: true, batchId: true, name: true, email: true, phone: true },
+      select: { role: true, batchId: true },
     }),
     prisma.lectureSheet.findUnique({
       where: { id: sheetId },

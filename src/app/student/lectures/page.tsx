@@ -28,9 +28,6 @@ export const metadata: Metadata = { title: "Live classes | MBAProf Tests" };
 
 const PAGE_SIZE = 12;
 
-const formatSize = (bytes: number) =>
-  bytes >= 1024 * 1024 ? `${(bytes / (1024 * 1024)).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
-
 type SearchParams = {
   batch?: string;
   q?: string;
@@ -404,44 +401,29 @@ export default async function LecturesPage({
                     </p>
                   )}
                 </div>
-                {rec && (
-                  <a
-                    href={rec.href}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex min-h-10 items-center rounded-md bg-brand-navy px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-brand-navy-light"
-                  >
-                    Watch recording
-                  </a>
-                )}
-                {r.sheets.length > 0 && (
-                  <ul className="w-full space-y-2 border-t border-black/5 pt-3">
-                    {r.sheets.map((s) => {
-                      const href = `/student/lectures/sheets/${s.id}`;
-                      return (
-                        <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                          <span className="flex min-w-0 items-center gap-2 text-brand-ink">
-                            <span
-                              aria-hidden
-                              className="shrink-0 rounded bg-red-50 px-1.5 py-0.5 text-[10px] font-bold text-red-700"
-                            >
-                              PDF
-                            </span>
-                            <span className="min-w-0 break-words">{s.title}</span>
-                            <span className="shrink-0 text-xs text-brand-ink/50">
-                              {formatSize(s.sizeBytes)}
-                            </span>
-                          </span>
-                          <Link
-                            href={href}
-                            className="inline-flex min-h-9 shrink-0 items-center rounded-md border border-brand-navy/20 px-3 py-1.5 text-xs font-semibold text-brand-navy hover:bg-brand-navy hover:text-white"
-                          >
-                            Open
-                          </Link>
-                        </li>
-                      );
-                    })}
-                  </ul>
+                {(rec || r.sheets.length > 0) && (
+                  <div className="flex flex-wrap gap-2">
+                    {rec && (
+                      <a
+                        href={rec.href}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex min-h-10 items-center whitespace-nowrap rounded-md px-4 py-2 text-sm font-semibold transition-colors bg-brand-navy text-white hover:bg-brand-navy-light"
+                      >
+                        Watch recording
+                      </a>
+                    )}
+                    {r.sheets.map((s, i) => (
+                      <Link
+                        key={s.id}
+                        href={`/student/lectures/sheets/${s.id}`}
+                        title={s.title}
+                        className="inline-flex min-h-10 items-center whitespace-nowrap rounded-md px-4 py-2 text-sm font-semibold transition-colors border border-brand-navy/20 bg-white text-brand-navy hover:bg-brand-navy hover:text-white"
+                      >
+                        {r.sheets.length > 1 ? `Class sheet ${i + 1}` : "Open class sheet"}
+                      </Link>
+                    ))}
+                  </div>
                 )}
               </li>
               );

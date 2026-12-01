@@ -12,28 +12,30 @@ class ViewerError extends Error {}
 const ZOOMS = [0.75, 1, 1.25, 1.5, 2, 2.5, 3];
 const MAX_FIT_WIDTH = 900;
 
-// Draws the reader's name faintly and diagonally across the page, so a
-// screenshot or photo still shows whose copy it was.
-function drawWatermark(canvas: HTMLCanvasElement, text: string) {
+// The MBAProf logo, loaded once and drawn faintly across the middle of every page.
+let logoPromise: Promise<HTMLImageElement | null> | null = null;
+function loadLogo() {
+  logoPromise ??= new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = "/logo.png";
+  });
+  return logoPromise;
+}
+
+function drawWatermark(canvas: HTMLCanvasElement, logo: HTMLImageElement | null) {
   const ctx = canvas.getContext("2d");
-  if (!ctx || !text) return;
+  if (!ctx || !logo || !logo.naturalWidth) return;
   const { width: w, height: h } = canvas;
-  const size = Math.max(12, Math.round(w / 30));
+  const logoW = w * 0.8;
+  const logoH = (logoW * logo.naturalHeight) / logo.naturalWidth;
   ctx.save();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.globalAlpha = 0.09;
-  ctx.fillStyle = "#0b1d2e";
-  ctx.font = `600 ${size}px system-ui, sans-serif`;
+  ctx.globalAlpha = 0.1;
   ctx.translate(w / 2, h / 2);
-  ctx.rotate(-Math.PI / 6);
-  const stepX = ctx.measureText(text).width + size * 4;
-  const stepY = size * 7;
-  const reach = Math.hypot(w, h);
-  for (let y = -reach, row = 0; y < reach; y += stepY, row++) {
-    for (let x = -reach + (row % 2 ? stepX / 2 : 0); x < reach; x += stepX) {
-      ctx.fillText(text, x, y);
-    }
-  }
+  ctx.rotate(-Math.PI / 7);
+  ctx.drawImage(logo, -logoW / 2, -logoH / 2, logoW, logoH);
   ctx.restore();
 }
 
@@ -42,13 +44,11 @@ function SheetPage({
   pageNumber,
   size,
   cssWidth,
-  watermark,
 }: {
   doc: PDFDocumentProxy;
   pageNumber: number;
   size: Size;
   cssWidth: number;
-  watermark: string;
 }) {
   const holderRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -86,7 +86,8 @@ function SheetPage({
         return; // cancelled by a newer zoom, or the viewer closed
       }
       if (cancelled) return;
-      drawWatermark(off, watermark);
+      drawWatermark(off, await loadLogo());
+      if (cancelled) return;
       const canvas = canvasRef.current;
       if (!canvas) return;
       canvas.width = off.width;
@@ -97,7 +98,7 @@ function SheetPage({
       cancelled = true;
       task?.cancel();
     };
-  }, [doc, pageNumber, size.w, cssWidth, near, watermark]);
+  }, [doc, pageNumber, size.w, cssWidth, near]);
 
   return (
     <div
@@ -120,12 +121,10 @@ export function SheetViewer({
   sheetId,
   title,
   subtitle,
-  watermark,
 }: {
   sheetId: string;
   title: string;
   subtitle: string;
-  watermark: string;
 }) {
   const router = useRouter();
   const pagesRef = useRef<HTMLDivElement>(null);
@@ -298,7 +297,6 @@ export function SheetViewer({
                 pageNumber={i + 1}
                 size={size}
                 cssWidth={cssWidth}
-                watermark={watermark}
               />
             ))}
           </div>
