@@ -16,10 +16,13 @@ import {
   ymdToDate,
   daysSummary,
   istInstant,
+  lectureSection,
+  LECTURE_SECTIONS,
+  recordingLink,
 } from "@/lib/lectures";
 import { prisma } from "@/lib/prisma";
 
-import { Countdown, CopyButton } from "./live-bits";
+import { AutoSubmitSelect, Countdown, CopyButton } from "./live-bits";
 
 export const metadata: Metadata = { title: "Live classes | MBAProf Tests" };
 
@@ -31,6 +34,7 @@ const formatSize = (bytes: number) =>
 type SearchParams = {
   batch?: string;
   q?: string;
+  section?: string;
   page?: string;
   notice?: string;
 };
@@ -77,6 +81,7 @@ export default async function LecturesPage({
 
   const today = todayIst();
   const q = (sp.q ?? "").trim().slice(0, 80);
+  const section = LECTURE_SECTIONS.find((s) => s.id === sp.section);
   const page = Math.max(1, Math.floor(Number(sp.page)) || 1);
   // Past classes that have a recording, class sheets, or both.
   const recordingWhere = {
@@ -84,10 +89,15 @@ export default async function LecturesPage({
     published: true,
     classDate: { lte: ymdToDate(today) },
     OR: [{ recordingUrl: { not: null } }, { sheets: { some: {} } }],
-    ...(q ? { topic: { contains: q, mode: "insensitive" as const } } : {}),
+    AND: [
+      ...(q ? [{ topic: { contains: q, mode: "insensitive" as const } }] : []),
+      ...(section
+        ? [{ OR: section.starts.map((p) => ({ topic: { startsWith: p.trim() } })) }]
+        : []),
+    ],
   };
 
-  const [overrides, recordingCount, recordings, weekTopics] = await Promise.all([
+  const [overrides, recordingCount, recordings, weekTopics, batchTopics] = await Promise.all([
     prisma.classOverride.findMany({
       where: { batchId: batch.id, classDate: { gte: ymdToDate(today) } },
     }),
@@ -115,7 +125,15 @@ export default async function LecturesPage({
       orderBy: { part: "asc" },
       select: { classDate: true, topic: true },
     }),
+    // Every topic in this batch, to offer only the sections it actually has.
+    prisma.lecture.findMany({
+      where: { batchId: batch.id, published: true, topic: { not: null } },
+      distinct: ["topic"],
+      select: { topic: true },
+    }),
   ]);
+  const presentSections = new Set(batchTopics.map((t) => lectureSection(t.topic)));
+  const sectionOptions = LECTURE_SECTIONS.filter((s) => presentSections.has(s.id));
 
   const topicByDate = new Map<string, string>();
   for (const t of weekTopics) {
@@ -142,6 +160,7 @@ export default async function LecturesPage({
     const merged: Record<string, string | number | undefined> = {
       batch: previewId,
       q,
+      section: section?.id,
       ...overrides,
     };
     for (const [k, v] of Object.entries(merged)) {
@@ -330,8 +349,19 @@ export default async function LecturesPage({
           <h2 className="text-base font-semibold text-brand-navy">
             Recordings and class sheets
           </h2>
-          <form method="get" className="flex w-full gap-2 sm:w-auto">
+          <form method="get" className="flex w-full flex-wrap gap-2 sm:w-auto sm:flex-nowrap">
             {previewId && <input type="hidden" name="batch" value={previewId} />}
+            {sectionOptions.length > 1 && (
+              <AutoSubmitSelect
+                name="section"
+                defaultValue={section?.id ?? ""}
+                ariaLabel="Section"
+                options={[
+                  { value: "", label: "All sections" },
+                  ...sectionOptions.map((s) => ({ value: s.id, label: s.label })),
+                ]}
+              />
+            )}
             <input
               name="q"
               defaultValue={q}
@@ -349,13 +379,15 @@ export default async function LecturesPage({
 
         {recordings.length === 0 ? (
           <div className="mt-3 rounded-xl border border-dashed border-brand-navy/20 bg-white p-8 text-center text-sm text-brand-ink/60">
-            {q
+            {q || section
               ? "No classes match that search."
               : "Recordings and class sheets will appear here after each class."}
           </div>
         ) : (
           <ul className="mt-3 divide-y divide-black/5 overflow-hidden rounded-2xl border border-black/5 bg-white shadow-[0_2px_10px_rgba(11,29,46,0.05)]">
-            {recordings.map((r) => (
+            {recordings.map((r) => {
+              const rec = r.recordingUrl ? recordingLink(r.recordingUrl, r.recordingPasscode) : null;
+              return (
               <li key={r.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-4">
                 <div className="min-w-0">
                   <p className="font-medium text-brand-ink">
@@ -365,16 +397,16 @@ export default async function LecturesPage({
                   <p className="text-xs text-brand-ink/60">
                     {formatLongDay(dateToYmd(r.classDate))}
                   </p>
-                  {r.recordingUrl && r.recordingPasscode && (
+                  {rec?.showPasscode && (
                     <p className="mt-1 flex items-center gap-2 text-xs text-brand-ink/70">
-                      Passcode: <strong>{r.recordingPasscode}</strong>
-                      <CopyButton text={r.recordingPasscode} />
+                      Passcode: <strong>{rec.showPasscode}</strong>
+                      <CopyButton text={rec.showPasscode} />
                     </p>
                   )}
                 </div>
-                {r.recordingUrl && (
+                {rec && (
                   <a
-                    href={r.recordingUrl}
+                    href={rec.href}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="inline-flex min-h-10 items-center rounded-md bg-brand-navy px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-brand-navy-light"
@@ -400,29 +432,22 @@ export default async function LecturesPage({
                               {formatSize(s.sizeBytes)}
                             </span>
                           </span>
-                          <span className="flex shrink-0 gap-2">
-                            <a
-                              href={href}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="inline-flex min-h-9 items-center rounded-md border border-brand-navy/20 px-3 py-1.5 text-xs font-semibold text-brand-navy hover:bg-brand-navy hover:text-white"
-                            >
-                              Open
-                            </a>
-                            <a
-                              href={`${href}?download=1`}
-                              className="inline-flex min-h-9 items-center rounded-md border border-brand-navy/20 px-3 py-1.5 text-xs font-semibold text-brand-navy hover:bg-brand-navy hover:text-white"
-                            >
-                              Download
-                            </a>
-                          </span>
+                          <a
+                            href={href}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex min-h-9 shrink-0 items-center rounded-md border border-brand-navy/20 px-3 py-1.5 text-xs font-semibold text-brand-navy hover:bg-brand-navy hover:text-white"
+                          >
+                            Open
+                          </a>
                         </li>
                       );
                     })}
                   </ul>
                 )}
               </li>
-            ))}
+              );
+            })}
           </ul>
         )}
 

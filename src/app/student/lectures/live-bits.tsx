@@ -75,3 +75,32 @@ export function CopyButton({
     </button>
   );
 }
+
+// A plain select inside a GET form that submits the form as soon as it changes.
+export function AutoSubmitSelect({
+  name,
+  defaultValue,
+  options,
+  ariaLabel,
+}: {
+  name: string;
+  defaultValue: string;
+  options: { value: string; label: string }[];
+  ariaLabel: string;
+}) {
+  return (
+    <select
+      name={name}
+      defaultValue={defaultValue}
+      aria-label={ariaLabel}
+      onChange={(e) => e.currentTarget.form?.requestSubmit()}
+      className="cursor-pointer rounded-md border border-black/10 bg-white px-3 py-2 text-sm text-brand-ink focus:border-brand-navy focus:outline-none focus:ring-1 focus:ring-brand-navy"
+    >
+      {options.map((o) => (
+        <option key={o.value} value={o.value}>
+          {o.label}
+        </option>
+      ))}
+    </select>
+  );
+}

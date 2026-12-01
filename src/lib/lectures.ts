@@ -253,3 +253,42 @@ export type OverrideInput = z.infer<typeof overrideSchema>;
 export function siteUrl() {
   return (process.env.AUTH_URL ?? "https://tests.mbaprof.in").replace(/\/$/, "");
 }
+
+// Zoom gives each cloud recording a long coded passcode meant to be put in the
+// link (?pwd=...), so students open it without typing anything. A short
+// passcode typed in by hand can't go in the link and still has to be shown,
+// unless the pasted link already carries one.
+export function recordingLink(url: string, passcode: string | null) {
+  let hasPwd = false;
+  let parsed: URL | null = null;
+  try {
+    parsed = new URL(url);
+    hasPwd = parsed.searchParams.has("pwd");
+  } catch {
+    return { href: url, showPasscode: passcode };
+  }
+  if (!passcode || hasPwd) return { href: url, showPasscode: null };
+  if (passcode.length > 20 && !/\s/.test(passcode)) {
+    parsed.searchParams.set("pwd", passcode);
+    return { href: parsed.toString(), showPasscode: null };
+  }
+  return { href: url, showPasscode: passcode };
+}
+
+// Sections a class topic belongs to, read from the code the schedule puts at
+// the start of each topic ("QA – Percentages", "RC 1", "Workshop – ...").
+export const LECTURE_SECTIONS = [
+  { id: "quant", label: "Quant & DI", starts: ["QA ", "DI "] },
+  { id: "lr", label: "Logical Reasoning", starts: ["LR "] },
+  { id: "ar", label: "Abstract Reasoning", starts: ["AR "] },
+  { id: "verbal", label: "Verbal & RC", starts: ["VA ", "RC "] },
+  { id: "tests", label: "Tests & workshops", starts: ["Test", "Full-Length", "Mock", "Workshop"] },
+] as const;
+
+export type LectureSectionId = (typeof LECTURE_SECTIONS)[number]["id"];
+
+export function lectureSection(topic: string | null): LectureSectionId | null {
+  if (!topic) return null;
+  const t = topic.trim() + " ";
+  return LECTURE_SECTIONS.find((s) => s.starts.some((p) => t.startsWith(p)))?.id ?? null;
+}

@@ -9,8 +9,8 @@ export const dynamic = "force-dynamic";
 
 // Class sheets live in a private bucket. Opening one comes here: we check the
 // student belongs to that batch (admins can open any), then send them to a
-// link that works for ten minutes. ?download=1 saves the file instead.
-export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
+// link that works for ten minutes. Sheets open in the browser only (no download link).
+export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   const base = siteUrl();
   const session = await auth();
   if (!session?.user) return NextResponse.redirect(new URL("/login", base));
@@ -46,8 +46,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     return NextResponse.redirect(new URL("/student/lectures?notice=sheet-missing", base));
   }
 
-  const download = new URL(request.url).searchParams.get("download") === "1";
-  const url = await signedSheetUrl(sheet.storagePath, 600, download ? `${sheet.title}.pdf` : undefined);
+  const url = await signedSheetUrl(sheet.storagePath, 600);
   if (!url) {
     return NextResponse.redirect(new URL("/student/lectures?notice=sheet-error", base));
   }
