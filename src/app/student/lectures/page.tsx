@@ -432,14 +432,12 @@ export default async function LecturesPage({
                               {formatSize(s.sizeBytes)}
                             </span>
                           </span>
-                          <a
+                          <Link
                             href={href}
-                            target="_blank"
-                            rel="noopener noreferrer"
                             className="inline-flex min-h-9 shrink-0 items-center rounded-md border border-brand-navy/20 px-3 py-1.5 text-xs font-semibold text-brand-navy hover:bg-brand-navy hover:text-white"
                           >
                             Open
-                          </a>
+                          </Link>
                         </li>
                       );
                     })}

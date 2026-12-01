@@ -85,27 +85,20 @@ export async function sheetSize(path: string): Promise<number | null> {
   return data.size ?? data.metadata?.size ?? 0;
 }
 
-// A short-lived link to read the PDF. With downloadName the browser saves it.
-export async function signedSheetUrl(
-  path: string,
-  expiresInSeconds = 600,
-  downloadName?: string
-): Promise<string | null> {
+// The stored PDF itself, fetched with the service key, for our own viewer to
+// stream on to the student. Students never get a link to the file.
+export async function fetchSheet(path: string): Promise<Response | null> {
   const c = credentials();
   if (!c) return null;
-  const res = await fetch(`${c.base}/storage/v1/object/sign/${SHEETS_BUCKET}/${path}`, {
-    method: "POST",
-    headers: { ...c.headers, "content-type": "application/json" },
-    body: JSON.stringify({ expiresIn: expiresInSeconds }),
+  const res = await fetch(`${c.base}/storage/v1/object/authenticated/${SHEETS_BUCKET}/${path}`, {
+    headers: c.headers,
+    cache: "no-store",
   });
-  if (!res.ok) {
-    console.error("Could not sign download:", res.status, await res.text());
+  if (!res.ok || !res.body) {
+    console.error("Could not read class sheet:", res.status);
     return null;
   }
-  const data = (await res.json()) as { signedURL?: string };
-  if (!data.signedURL) return null;
-  const url = `${c.base}/storage/v1${data.signedURL}`;
-  return downloadName ? `${url}&download=${encodeURIComponent(downloadName)}` : url;
+  return res;
 }
 
 export async function removeSheets(paths: string[]) {
