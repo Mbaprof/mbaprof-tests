@@ -3,13 +3,22 @@ import Link from "next/link";
 import { auth } from "@/auth";
 import { isLockedTest, testAccessFor } from "@/lib/batch-tests";
 import { formatMarks, markingSummary } from "@/lib/marking";
+import {
+  addDays,
+  formatClock,
+  joinState,
+  relativeDay,
+  sessionsBetween,
+  todayIst,
+  ymdToDate,
+  dateToYmd,
+} from "@/lib/lectures";
 import { prisma } from "@/lib/prisma";
 import { isTestType, TEST_TYPES, testTypeShort } from "@/lib/test-types";
 import { getPublishedTests } from "@/lib/tests-data";
 
 import { startAttempt } from "./actions";
 import { JoinBatchLink } from "./join-batch-link";
-import { StudentTabs } from "./student-tabs";
 import { StartTestButton } from "./start-test-button";
 
 export default async function StudentDashboardPage({
@@ -24,10 +33,35 @@ export default async function StudentDashboardPage({
   // One parallel step (each database round trip is slow from the host, so
   // sequential queries add up): the student's own attempts are filtered to
   // their exam's tests in memory below.
+  const today = todayIst();
+  const weekAhead = addDays(today, 7);
   const [student, tests, attempts, access] = await Promise.all([
     prisma.user.findUnique({
       where: { id: studentId },
-      select: { targetExam: true },
+      select: {
+        targetExam: true,
+        // The batch and its next week of classes, for the Live classes box.
+        batch: {
+          select: {
+            active: true,
+            days: true,
+            startTime: true,
+            durationMinutes: true,
+            overrides: {
+              where: { classDate: { gte: ymdToDate(today), lte: ymdToDate(weekAhead) } },
+            },
+            lectures: {
+              where: {
+                classDate: { gte: ymdToDate(today), lte: ymdToDate(weekAhead) },
+                topic: { not: null },
+                published: true,
+              },
+              orderBy: { part: "asc" },
+              select: { classDate: true, topic: true },
+            },
+          },
+        },
+      },
     }),
     getPublishedTests(),
     prisma.testAttempt.findMany({
@@ -38,6 +72,19 @@ export default async function StudentDashboardPage({
   ]);
   const allowedIds = access.allowedIds;
   const myExam = student?.targetExam ?? null;
+
+  // Next class for the Live classes box: the one open now, or the next to come.
+  const batch = student?.batch?.active ? student.batch : null;
+  const nextClass = batch
+    ? sessionsBetween(batch, batch.overrides, today, weekAhead).find((s) => {
+        const state = joinState(s);
+        return state === "open" || state === "upcoming";
+      }) ?? null
+    : null;
+  const nextTopic = nextClass
+    ? batch?.lectures.find((l) => dateToYmd(l.classDate) === nextClass.date)?.topic ?? null
+    : null;
+  const nextIsOpen = nextClass ? joinState(nextClass) === "open" : false;
 
   // A batch the admin limited to certain tests overrides the exam filter: the
   // student sees exactly the tests picked for the batch.
@@ -80,8 +127,6 @@ export default async function StudentDashboardPage({
 
   return (
     <div>
-      <StudentTabs active="tests" />
-
       {/* Welcome banner */}
       <section
         className="relative overflow-hidden rounded-2xl bg-brand-navy p-6 text-white shadow-[0_12px_32px_rgba(11,29,46,0.18)] sm:p-8"
@@ -128,6 +173,77 @@ export default async function StudentDashboardPage({
         </div>
       </section>
 
+      {/* Tests and Live classes, side by side (stacked on phones) */}
+      <div className="mt-6 grid gap-4 sm:grid-cols-2">
+        <section className="flex flex-col rounded-2xl border border-black/5 border-t-4 border-t-brand-gold bg-white p-5 shadow-[0_2px_10px_rgba(11,29,46,0.05)]">
+          <h2 className="text-lg font-extrabold text-brand-navy">Tests</h2>
+          <p className="mt-2 text-sm text-brand-ink/70">
+            <span className="font-semibold text-brand-ink">{myExamTests.length}</span> available
+            {inProgressCount > 0 && (
+              <>
+                {" · "}
+                <span className="font-semibold text-brand-ink">{inProgressCount}</span> in progress
+              </>
+            )}
+            {submittedCount > 0 && (
+              <>
+                {" · "}
+                <span className="font-semibold text-brand-ink">{submittedCount}</span> submitted
+              </>
+            )}
+          </p>
+          <a
+            href="#available-tests"
+            className="mt-auto inline-flex min-h-11 items-center self-start pt-4 text-sm font-bold text-brand-navy hover:text-brand-gold-dark"
+          >
+            Open tests →
+          </a>
+        </section>
+
+        <section className="flex flex-col rounded-2xl border border-black/5 border-t-4 border-t-brand-navy bg-white p-5 shadow-[0_2px_10px_rgba(11,29,46,0.05)]">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-lg font-extrabold text-brand-navy">Live classes</h2>
+            {nextIsOpen && (
+              <span className="flex items-center gap-1.5 rounded-full bg-red-50 px-2.5 py-0.5 text-xs font-bold text-red-700">
+                <span className="h-2 w-2 rounded-full bg-red-600" aria-hidden />
+                Live now
+              </span>
+            )}
+          </div>
+          {!student?.batch ? (
+            <p className="mt-2 text-sm text-brand-ink/70">You haven&apos;t been placed in a batch yet.</p>
+          ) : !batch ? (
+            <p className="mt-2 text-sm text-brand-ink/70">Your batch is not running classes right now.</p>
+          ) : !nextClass ? (
+            <p className="mt-2 text-sm text-brand-ink/70">No classes in the next 7 days.</p>
+          ) : (
+            <div className="mt-2 text-sm">
+              <p className="font-semibold text-brand-ink">
+                {nextIsOpen ? "Now" : "Next"}: {relativeDay(nextClass.date, today)} ·{" "}
+                {formatClock(nextClass.start)} - {formatClock(nextClass.end)}
+              </p>
+              {nextTopic && <p className="mt-0.5 text-brand-ink/70">{nextTopic}</p>}
+            </div>
+          )}
+          <div className="mt-auto flex flex-wrap items-center gap-x-5 gap-y-2 pt-4">
+            {nextIsOpen && (
+              <a
+                href="/student/lectures/join"
+                className="inline-flex min-h-11 items-center rounded-lg bg-brand-gold px-5 py-2 text-sm font-bold text-brand-navy transition-colors hover:bg-brand-gold-light"
+              >
+                Join class
+              </a>
+            )}
+            <Link
+              href="/student/lectures"
+              className="inline-flex min-h-11 items-center text-sm font-bold text-brand-navy hover:text-brand-gold-dark"
+            >
+              Open classes →
+            </Link>
+          </div>
+        </section>
+      </div>
+
       {access.locksMocks && (
         <div
           className={`mt-6 flex flex-col items-start gap-3 rounded-xl border px-4 py-3 text-sm sm:flex-row sm:items-center sm:justify-between ${
@@ -145,7 +261,10 @@ export default async function StudentDashboardPage({
         </div>
       )}
 
-      <div className="mt-8 flex flex-wrap items-center justify-between gap-3">
+      <div
+        id="available-tests"
+        className="mt-8 flex scroll-mt-6 flex-wrap items-center justify-between gap-3"
+      >
         <h2 className="text-xl font-extrabold text-brand-navy">Available tests</h2>
         {typeOptions.length > 1 && (
           <nav aria-label="Filter tests by type" className="flex flex-wrap gap-2">
