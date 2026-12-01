@@ -19,6 +19,7 @@ import {
 } from "@/lib/lectures";
 import { prisma } from "@/lib/prisma";
 
+import { StudentTabs } from "../student-tabs";
 import { Countdown, CopyButton } from "./live-bits";
 
 export const metadata: Metadata = { title: "Live classes | MBAProf Tests" };
@@ -56,6 +57,7 @@ export default async function LecturesPage({
   if (!batch || !batch.active) {
     return (
       <div>
+        <StudentTabs active="classes" />
         <h1 className="text-2xl font-bold text-brand-navy">Live classes</h1>
         <div className="mt-8 rounded-xl border border-dashed border-brand-navy/20 bg-white p-10 text-center text-brand-ink/70">
           {isAdmin ? (
@@ -154,6 +156,7 @@ export default async function LecturesPage({
 
   return (
     <div>
+      <StudentTabs active="classes" />
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-brand-navy">Live classes</h1>

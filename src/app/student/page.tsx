@@ -9,6 +9,7 @@ import { getPublishedTests } from "@/lib/tests-data";
 
 import { startAttempt } from "./actions";
 import { JoinBatchLink } from "./join-batch-link";
+import { StudentTabs } from "./student-tabs";
 import { StartTestButton } from "./start-test-button";
 
 export default async function StudentDashboardPage({
@@ -79,6 +80,8 @@ export default async function StudentDashboardPage({
 
   return (
     <div>
+      <StudentTabs active="tests" />
+
       {/* Welcome banner */}
       <section
         className="relative overflow-hidden rounded-2xl bg-brand-navy p-6 text-white shadow-[0_12px_32px_rgba(11,29,46,0.18)] sm:p-8"
@@ -116,12 +119,6 @@ export default async function StudentDashboardPage({
         </div>
 
         <div className="mt-6 flex flex-wrap gap-3">
-          <Link
-            href="/student/lectures"
-            className="inline-flex min-h-11 items-center whitespace-nowrap rounded-lg bg-brand-gold px-5 py-2 text-sm font-bold text-brand-navy transition-colors hover:bg-brand-gold-light"
-          >
-            Live classes
-          </Link>
           <Link
             href="/student/attempts"
             className="inline-flex min-h-11 items-center whitespace-nowrap rounded-lg border border-white/30 px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-white/10"
