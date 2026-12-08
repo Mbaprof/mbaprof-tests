@@ -231,7 +231,9 @@ export const lectureSchema = z.object({
     .trim()
     .optional()
     .refine((v) => !v || isHttpsUrl(v), "Recording link must start with https://"),
-  recordingPasscode: z.string().trim().max(60).optional(),
+  // Zoom's coded recording passcodes (saved by the webhook) can run past 60
+  // characters, so a limit that low blocks editing any auto-saved class.
+  recordingPasscode: z.string().trim().max(300).optional(),
   published: z.boolean(),
 });
 export type LectureInput = z.infer<typeof lectureSchema>;
