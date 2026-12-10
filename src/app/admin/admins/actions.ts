@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 
 import { getAdminSession } from "@/lib/admin";
 import { prisma } from "@/lib/prisma";
+import { findUsersByEmail } from "@/lib/users";
 
 export type AccountPreview = {
   id: string;
@@ -32,10 +33,7 @@ export async function findAccountForAdmin(email: string): Promise<LookupResult> 
     return { ok: false, message: "Enter a valid email address." };
   }
 
-  const user = await prisma.user.findUnique({
-    where: { email: cleaned },
-    select: { id: true, name: true, email: true, phone: true, college: true, role: true, createdAt: true },
-  });
+  const [user] = await findUsersByEmail(cleaned);
   if (!user) {
     return {
       ok: false,

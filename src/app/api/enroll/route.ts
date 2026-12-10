@@ -15,6 +15,7 @@ import { siteUrl } from "@/lib/lectures";
 import { normalizePhone, type LeadData } from "@/lib/leads";
 import { rateLimited, saveLead, sendLeadWebhook } from "@/lib/leads-server";
 import { prisma } from "@/lib/prisma";
+import { findUsersByEmail } from "@/lib/users";
 
 export const dynamic = "force-dynamic";
 
@@ -103,7 +104,7 @@ export async function POST(request: Request) {
       return reply({ ok: false, error: `Enter the code ${ENROLL_CODE} to enroll in CET Basic for free.` }, 400);
     }
 
-    if (await prisma.user.findUnique({ where: { email: data.email }, select: { id: true } })) {
+    if ((await findUsersByEmail(data.email)).length > 0) {
       return reply({ ok: false, error: ALREADY_REGISTERED, loginUrl: `${siteUrl()}/login` }, 409);
     }
 

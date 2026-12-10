@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 
 import { prisma } from "@/lib/prisma";
+import { findUsersByEmail } from "@/lib/users";
 import { registerSchema } from "@/lib/validation";
 import { sendNewStudentNotification } from "@/lib/email";
 
@@ -16,11 +17,10 @@ export async function POST(request: Request) {
     );
   }
 
-  const { name, email, password, phone, college, course, targetExam } =
-    parsed.data;
+  const { name, password, phone, college, course, targetExam } = parsed.data;
+  const email = parsed.data.email.toLowerCase();
 
-  const existing = await prisma.user.findUnique({ where: { email } });
-  if (existing) {
+  if ((await findUsersByEmail(email)).length > 0) {
     return NextResponse.json(
       { error: "An account with this email already exists" },
       { status: 409 }

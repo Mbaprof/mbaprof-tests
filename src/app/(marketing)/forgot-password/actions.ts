@@ -5,6 +5,7 @@ import { headers } from "next/headers";
 
 import { sendPasswordResetEmail } from "@/lib/email";
 import { prisma } from "@/lib/prisma";
+import { findUsersByEmail } from "@/lib/users";
 import { forgotPasswordSchema } from "@/lib/validation";
 
 export type ForgotPasswordState = { error?: string; success?: boolean } | undefined;
@@ -25,7 +26,7 @@ export async function requestPasswordReset(
     return { error: "Enter a valid email address." };
   }
 
-  const user = await prisma.user.findUnique({ where: { email: parsed.data.email } });
+  const [user] = await findUsersByEmail(parsed.data.email);
 
   if (user) {
     // Invalidate any earlier unused tokens so only the newest link works.
