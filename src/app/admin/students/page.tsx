@@ -185,7 +185,9 @@ export default async function AdminStudentsPage({
                       className="mt-1 h-5 w-5 shrink-0 accent-brand-navy"
                     />
                     <div className="min-w-0 flex-1">
-                      <p className="font-semibold text-brand-ink">{s.name}</p>
+                      <Link href={`/admin/students/${s.id}`} className="font-semibold text-brand-navy hover:underline">
+                        {s.name}
+                      </Link>
                       <a
                         href={`mailto:${s.email}`}
                         className="block break-all text-xs text-brand-ink/60"
@@ -279,7 +281,9 @@ export default async function AdminStudentsPage({
                         />
                       </td>
                       <td className="px-4 py-3">
-                        <p className="font-medium text-brand-ink">{s.name}</p>
+                        <Link href={`/admin/students/${s.id}`} className="block font-medium text-brand-navy hover:underline">
+                          {s.name}
+                        </Link>
                         <a
                           href={`mailto:${s.email}`}
                           className="text-xs text-brand-ink/60 hover:text-brand-navy hover:underline"
@@ -384,7 +388,7 @@ export default async function AdminStudentsPage({
       )}
 
       <p className="mt-4 text-xs text-brand-ink/50">
-        &quot;Tests&quot; shows submitted / started. Times are shown in IST.
+        Click a name to see that student&apos;s report. &quot;Tests&quot; shows submitted / started. Times are shown in IST.
       </p>
     </div>
   );
