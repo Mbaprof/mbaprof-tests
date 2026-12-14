@@ -98,6 +98,7 @@ export function ExamRunner({ data }: { data: ExamData }) {
     data.initialTimeSpent
   );
   const [confirmingSubmit, setConfirmingSubmit] = useState(false);
+  const [askingToLeave, setAskingToLeave] = useState(false);
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const submittedRef = useRef(false);
@@ -146,9 +147,46 @@ export function ExamRunner({ data }: { data: ExamData }) {
       // grading reads it back — otherwise a race could silently drop it.
       await flushTime();
       const { redirectTo } = await submitAttempt(data.attemptId);
-      router.push(redirectTo);
+      sessionStorage.setItem(submittedKey, "1");
+      // replace, so Back from the results does not return to the finished paper
+      router.replace(redirectTo);
     });
   }
+
+  const submittedKey = `exam-submitted:${data.attemptId}`;
+
+  // Back (button or phone swipe) must not quietly leave a running test. An
+  // extra history entry catches it, and the student is told that going back
+  // submits the test.
+  useEffect(() => {
+    // Came back to a paper that was already handed in: show its results.
+    if (sessionStorage.getItem(submittedKey)) {
+      router.replace(`/student/attempts/${data.attemptId}/results`);
+      return;
+    }
+    const addGuard = () => {
+      if (!window.history.state?.examGuard) {
+        window.history.pushState({ ...window.history.state, examGuard: true }, "");
+      }
+    };
+    const onBack = () => {
+      if (submittedRef.current) return;
+      addGuard();
+      setAskingToLeave(true);
+    };
+    addGuard();
+    window.addEventListener("popstate", onBack);
+    // Browsers skip entries added before the student has touched the page
+    // (after a refresh, say), so add it again at the first tap or key press.
+    window.addEventListener("pointerdown", addGuard, { once: true });
+    window.addEventListener("keydown", addGuard, { once: true });
+    return () => {
+      window.removeEventListener("popstate", onBack);
+      window.removeEventListener("pointerdown", addGuard);
+      window.removeEventListener("keydown", addGuard);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     const interval = setInterval(() => {
@@ -270,6 +308,43 @@ export function ExamRunner({ data }: { data: ExamData }) {
 
   return (
     <div className="flex min-h-screen flex-col bg-brand-grey-cool text-sm text-brand-ink">
+      {askingToLeave && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="leave-title"
+            className="w-full max-w-sm rounded-xl bg-white p-5 shadow-xl"
+          >
+            <h2 id="leave-title" className="text-lg font-bold text-brand-navy">
+              Submit your test?
+            </h2>
+            <p className="mt-2 text-sm text-brand-ink/70">
+              Going back will submit your test. You have answered {totalAnswered} of {totalQuestions}{" "}
+              questions, and you cannot change your answers after submitting.
+            </p>
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                type="button"
+                autoFocus
+                disabled={isPending}
+                onClick={() => setAskingToLeave(false)}
+                className="rounded-md border border-black/15 px-4 py-2 text-xs font-semibold text-brand-ink/70 hover:bg-black/5 disabled:opacity-50"
+              >
+                Continue test
+              </button>
+              <button
+                type="button"
+                disabled={isPending}
+                onClick={() => handleSubmit(true)}
+                className="rounded-md bg-brand-gold px-4 py-2 text-xs font-semibold text-brand-navy hover:bg-brand-gold-light disabled:opacity-50"
+              >
+                {isPending ? "Submitting..." : "Submit test"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       <header className="flex items-center justify-between border-b border-black/10 bg-white px-4 py-2.5">
         <p className="font-semibold text-brand-navy">{data.testTitle}</p>
         <div className="flex items-center gap-6">
